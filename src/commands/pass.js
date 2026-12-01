@@ -7,8 +7,8 @@ import {
   MessageFlags
 } from 'discord.js';
 import { getUserPassProgress } from './settings/pass-engine.js';
-import { getLootBoxCategoryEmoji, getLootBoxCategoryName } from '../economy/lootbox.js';
-import { COIN_EMOJI, getCurrencyName } from '../shared.js';
+import { getLootBoxCategoryEmoji, getLootBoxCategoryName, formatBoxUnit } from '../economy/lootbox.js';
+import { COIN_EMOJI, getCurrencyName, formatCurrencyUnit } from '../shared.js';
 import { handleInteractionError } from '../utils/errors.js';
 
 export const levelCommand = new SlashCommandBuilder()
@@ -77,9 +77,9 @@ export async function getLevelViewPayload(guildId, userId, activeTab = 'level') 
 
       const coinName = await getCurrencyName(guildId);
       const summaryLines = [];
-      if (totalCoins > 0) summaryLines.push(`• ${coinEmoji} **${totalCoins.toLocaleString()} Total ${coinName}**`);
-      if (totalItems > 0) summaryLines.push(`• 🏷️ **${totalItems.toLocaleString()} Total Items**`);
-      if (totalChests > 0) summaryLines.push(`• ${lootBoxEmoji} **${totalChests.toLocaleString()} Total ${lootBoxCatName}**`);
+      if (totalCoins > 0) summaryLines.push(`• ${coinEmoji} **${totalCoins.toLocaleString()} Total ${formatCurrencyUnit(totalCoins, coinName)}**`);
+      if (totalItems > 0) summaryLines.push(`• 🏷️ **${totalItems.toLocaleString()} Total ${totalItems === 1 ? 'Item' : 'Items'}**`);
+      if (totalChests > 0) summaryLines.push(`• ${lootBoxEmoji} **${totalChests.toLocaleString()} Total ${formatBoxUnit(totalChests, lootBoxCatName)}**`);
 
       desc = summaryLines.length > 0 ? summaryLines.join('\n') : '_No rewards claimed yet._';
     } else {
@@ -90,7 +90,7 @@ export async function getLevelViewPayload(guildId, userId, activeTab = 'level') 
       const nr = data.nextReward;
       const coinName = await getCurrencyName(guildId);
       const parts = [];
-      if (nr.reward_coins > 0) parts.push(`• ${coinEmoji} **${Number(nr.reward_coins).toLocaleString()} ${coinName}**`);
+      if (nr.reward_coins > 0) parts.push(`• ${coinEmoji} **${Number(nr.reward_coins).toLocaleString()} ${formatCurrencyUnit(Number(nr.reward_coins), coinName)}**`);
       for (const r of (nr.rewards || [])) {
         const qStr = r.quantity > 1 ? `${r.quantity}x ` : '';
         if (r.reward_type === 'item' && r.item_name) parts.push(`• 🏷️ **${qStr}${r.item_name}**`);

@@ -15,7 +15,7 @@ import {
     AttachmentBuilder
 } from 'discord.js';
 import { query, getPool } from '../storage/postgres.js';
-import { sanitizeError, COIN_EMOJI, getUserDisplayName, isValidEconomyAmount, getUserLogName, safeTruncate, parseSelectEmoji, getItemRarityEmoji, sortItemsByRarity, getCurrencyName } from '../shared.js';
+import { sanitizeError, COIN_EMOJI, getUserDisplayName, isValidEconomyAmount, getUserLogName, safeTruncate, parseSelectEmoji, getItemRarityEmoji, sortItemsByRarity, getCurrencyName, formatCurrencyUnit } from '../shared.js';
 import { sendLog, sysLog, sysWarn, sysError } from '../utils/logger.js';
 import { getUserBalance } from '../economy/service.js';
 import { isMemberBooster } from './colors.js';
@@ -931,7 +931,7 @@ export async function handleTradeSetupInteraction(interaction) {
 
             const input = new TextInputBuilder()
                 .setCustomId('amount')
-                .setLabel(`How many ${coinName.toLowerCase()} are you giving?`)
+                .setLabel(`Give ${coinName} Amount`.slice(0, 45))
                 .setPlaceholder(balanceNum.toLocaleString())
                 .setStyle(TextInputStyle.Short)
                 .setRequired(true);
@@ -952,7 +952,7 @@ export async function handleTradeSetupInteraction(interaction) {
 
             const input = new TextInputBuilder()
                 .setCustomId('amount')
-                .setLabel(`How many ${coinName.toLowerCase()} are you requesting?`)
+                .setLabel(`Request ${coinName} Amount`.slice(0, 45))
                 .setPlaceholder(balanceNum.toLocaleString())
                 .setStyle(TextInputStyle.Short)
                 .setRequired(true);
@@ -1290,7 +1290,7 @@ export async function handleTradeModal(interaction) {
     const coinName = await getCurrencyName(setup.guildId);
     if (amount > SINGLE_TX_CAP) {
         return interaction.followUp({ 
-            content: `❌ **Security Limit:** You cannot trade more than **${SINGLE_TX_CAP.toLocaleString()} ${coinName.toLowerCase()}** in a single transaction.`, 
+            content: `❌ **Security Limit:** You cannot trade more than **${SINGLE_TX_CAP.toLocaleString()} ${formatCurrencyUnit(SINGLE_TX_CAP, coinName).toLowerCase()}** in a single transaction.`, 
             flags: MessageFlags.Ephemeral 
         });
     }
@@ -1298,13 +1298,15 @@ export async function handleTradeModal(interaction) {
     if (interaction.customId === 'trade_modal_give_coins') {
         const balance = await getUserBalance(setup.senderId, setup.guildId);
         if (amount > balance.balance) {
-            return interaction.followUp({ content: `❌ You only have ${Number(balance.balance).toLocaleString()} ${coinName.toLowerCase()}.`, flags: MessageFlags.Ephemeral });
+            const balNum = Number(balance.balance);
+            return interaction.followUp({ content: `❌ You only have ${balNum.toLocaleString()} ${formatCurrencyUnit(balNum, coinName).toLowerCase()}.`, flags: MessageFlags.Ephemeral });
         }
         setup.senderCoins = amount;
     } else if (interaction.customId === 'trade_modal_request_coins') {
         const balance = await getUserBalance(setup.targetId, setup.guildId);
         if (amount > balance.balance) {
-            return interaction.followUp({ content: `❌ This user only has ${Number(balance.balance).toLocaleString()} ${coinName.toLowerCase()}.`, flags: MessageFlags.Ephemeral });
+            const balNum = Number(balance.balance);
+            return interaction.followUp({ content: `❌ This user only has ${balNum.toLocaleString()} ${formatCurrencyUnit(balNum, coinName).toLowerCase()}.`, flags: MessageFlags.Ephemeral });
         }
         setup.targetCoins = amount;
     }

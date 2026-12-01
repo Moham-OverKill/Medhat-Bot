@@ -12,7 +12,7 @@ import {
   ChannelType
 } from 'discord.js';
 import { getGuildConfig, setGuildConfig } from '../storage/config.js';
-import { COIN_EMOJI, getUserLogName, getCurrencyName } from '../shared.js';
+import { COIN_EMOJI, getUserLogName, getCurrencyName, formatCurrencyUnit } from '../shared.js';
 import {
   getQuests,
   getQuest,
@@ -326,7 +326,7 @@ export async function showQuestDetail(interaction, questId) {
     fields.push(
       { name: '📺 Channel', value: `<#${quest.channel_id}>`, inline: false },
       { name: '🎮 Actions', value: formatQuestTask(quest).text, inline: false },
-      { name: `${COIN_EMOJI.forGuild(interaction.guildId)} Rewards`, value: `**${Number(quest.reward_coins).toLocaleString()}** ${coinName}`, inline: false }
+      { name: `${COIN_EMOJI.forGuild(interaction.guildId)} Rewards`, value: `**${Number(quest.reward_coins).toLocaleString()}** ${formatCurrencyUnit(Number(quest.reward_coins), coinName)}`, inline: false }
     );
 
     const embed = new EmbedBuilder()
@@ -509,7 +509,7 @@ async function showAddQuestModal(interaction, actionType) {
   const coinName = await getCurrencyName(interaction.guildId);
   const rewardInput = new TextInputBuilder()
     .setCustomId('reward_coins')
-    .setLabel(`${coinName} Reward`)
+    .setLabel(`${coinName} Reward`.slice(0, 45))
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('50')
     .setRequired(true);
@@ -650,7 +650,7 @@ export async function handleEditQuest(interaction, questId) {
   const coinName = await getCurrencyName(interaction.guildId);
   const rewardInput = new TextInputBuilder()
     .setCustomId('reward_coins')
-    .setLabel(`${coinName} Reward`)
+    .setLabel(`${coinName} Reward`.slice(0, 45))
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('e.g. 100')
     .setValue(String(quest.reward_coins))

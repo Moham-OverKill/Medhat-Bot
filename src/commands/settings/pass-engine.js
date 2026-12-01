@@ -324,7 +324,8 @@ export async function syncUserLevelRewards(guildId, userId, username, client = n
       const guild = client.guilds?.cache?.get(guildId);
       if (guild) {
         const { COIN_EMOJI } = await import('../../shared.js');
-        const { getLootBoxCategoryName } = await import('../../economy/lootbox.js');
+        const { getLootBoxCategoryName, formatBoxUnit } = await import('../../economy/lootbox.js');
+        const { inflectByCount } = await import('../../utils/inflection.js');
         const coinEmoji = COIN_EMOJI.forGuild(guildId);
         const lootBoxCatName = await getLootBoxCategoryName(guildId);
         const totalCoins = claimedLevels.reduce((sum, c) => sum + (c.coins || 0), 0);
@@ -334,7 +335,7 @@ export async function syncUserLevelRewards(guildId, userId, username, client = n
           'economy',
           'green',
           '⭐ Bulk Level Sync',
-          `<@${userId}> synchronized **${claimedLevels.length} levels** (up to Level ${currentLevel}), receiving **${totalCoins.toLocaleString()}** ${coinEmoji} and **${totalRewardsCount} items/${lootBoxCatName.toLowerCase()}**.`
+          `<@${userId}> synchronized **${claimedLevels.length} ${claimedLevels.length === 1 ? 'level' : 'levels'}** (up to Level ${currentLevel}), receiving **${totalCoins.toLocaleString()}** ${coinEmoji} and **${totalRewardsCount} ${inflectByCount(totalRewardsCount, 'item')}/${formatBoxUnit(totalRewardsCount, lootBoxCatName).toLowerCase()}**.`
         );
       }
     }

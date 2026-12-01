@@ -20,7 +20,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import { logger, sendLog, formatDiff, sendBulkLog, sysLog, sysError } from '../utils/logger.js';
 import { handleInteractionError, diagnoseChannelPermissions } from '../utils/errors.js';
-import { sanitizeError, COIN_EMOJI, isValidEconomyAmount, getUserLogName, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, hasAnyDangerousPermission, RARITY_OPTIONS, getCurrencyName, getCurrencyEmoji, formatCurrentImageDescription, isBackDisabled, getItemEmbedColor, safeDeferUpdate } from '../shared.js';
+import { sanitizeError, COIN_EMOJI, isValidEconomyAmount, getUserLogName, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, hasAnyDangerousPermission, RARITY_OPTIONS, getCurrencyName, getCurrencyEmoji, formatCurrencyUnit, formatCurrentImageDescription, isBackDisabled, getItemEmbedColor, safeDeferUpdate } from '../shared.js';
+import { validateCustomDisplayName } from '../utils/inflection.js';
 import { uploadHostAsset } from '../utils/image-host.js';
 
 import { query } from '../storage/postgres.js';
@@ -6825,7 +6826,7 @@ export async function handleLootBoxCreateModalSubmit(interaction) {
  * Open Modal to Rename the Global Loot Box Category
  */
 export async function handleLootBoxRenameCatStart(interaction) {
-  const currentCat = await getLootBoxCategoryName(interaction.guildId);
+  const currentCat = await getLootBoxCategoryName(interaction.guildId, { raw: true });
   const currentEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
   const modal = new ModalBuilder()
@@ -6838,7 +6839,7 @@ export async function handleLootBoxRenameCatStart(interaction) {
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('e.g. Crates, Gifts, Packs')
     .setRequired(false)
-    .setMaxLength(32);
+    .setMaxLength(20);
 
   if (currentCat && currentCat !== DEFAULT_LOOT_BOX_CATEGORY_NAME) {
     catInput.setValue(currentCat);
@@ -6869,9 +6870,19 @@ export async function handleLootBoxRenameCatStart(interaction) {
 export async function handleLootBoxRenameCatSubmit(interaction) {
   if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   try {
-    const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const rawName = interaction.fields.getTextInputValue('cat_name')?.trim();
-    const newName = (rawName || lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME).slice(0, 32);
+    const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId, { raw: true });
+    const rawInput = interaction.fields.getTextInputValue('cat_name')?.trim();
+    let newName = (lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME).slice(0, 20);
+    if (rawInput && rawInput.length > 0) {
+      const validation = validateCustomDisplayName(rawInput, { maxLength: 20, label: 'Category Name' });
+      if (!validation.valid) {
+        return interaction.followUp({
+          content: validation.error,
+          flags: MessageFlags.Ephemeral
+        });
+      }
+      newName = validation.cleaned;
+    }
     let rawEmoji = (interaction.fields.getTextInputValue('cat_emoji') || '🎁').trim();
     if (!rawEmoji) rawEmoji = '🎁';
 
@@ -7562,7 +7573,7 @@ export async function handleLootBoxCoinsConfigSubmit(interaction, boxId) {
 
     if (maxCoins < minCoins) {
       return interaction.followUp({
-        content: `❌ **Invalid ${coinName} Range**: Minimum ${coinName.toLowerCase()} (\`${minCoins.toLocaleString()}\`) cannot be greater than Maximum ${coinName.toLowerCase()} (\`${maxCoins.toLocaleString()}\`).`,
+        content: `❌ **Invalid ${coinName} Range**: Minimum ${formatCurrencyUnit(minCoins, coinName).toLowerCase()} (\`${minCoins.toLocaleString()}\`) cannot be greater than Maximum ${formatCurrencyUnit(maxCoins, coinName).toLowerCase()} (\`${maxCoins.toLocaleString()}\`).`,
         flags: MessageFlags.Ephemeral
       });
     }

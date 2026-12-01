@@ -17,7 +17,7 @@ import { handleInteractionError, diagnoseChannelPermissions, createErrorEmbed } 
 import { claimDaily } from '../economy/service.js';
 import { isMemberBooster } from './colors.js';
 import { hasClaimedToday, isStreakValid, getNextCairoMidnight, getCairoDateString } from '../utils/time.js';
-import { getUserDisplayName, getUserLogName, COIN_EMOJI, DEFAULT_COIN_EMOJI, sanitizeError, sortItemsByRarity, sortInventoryItems, formatInventoryItemLine, RARITY_EMOJIS, RARITY_DISPLAY, getItemRarityEmoji, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, safeDeferUpdate, safeDeferReply, getCurrencyName, getItemEmbedColor } from '../shared.js';
+import { getUserDisplayName, getUserLogName, COIN_EMOJI, DEFAULT_COIN_EMOJI, sanitizeError, sortItemsByRarity, sortInventoryItems, formatInventoryItemLine, RARITY_EMOJIS, RARITY_DISPLAY, getItemRarityEmoji, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, safeDeferUpdate, safeDeferReply, getCurrencyName, formatCurrencyUnit, getItemEmbedColor } from '../shared.js';
 import { buildPaginatedSelectMenu } from '../utils/paginator.js';
 import { verifyAndHealMessageImages } from '../utils/image-healer.js';
 import { sanitizeEmbed, cleanImageUrl } from '../utils/embed-sanitizer.js';
@@ -374,7 +374,7 @@ export async function handleShopCategorySelect(interaction) {
         label: (i.name && i.name.trim().length > 0) ? i.name.slice(0, 100) : `Unnamed Item #${i.id}`,
         value: i.id.toString(),
         emoji: getItemRarityEmoji(i),
-        description: Number(i.price) === 0 ? 'FREE' : `${Number(i.price).toLocaleString()} ${coinName.toLowerCase()}`
+        description: Number(i.price) === 0 ? 'FREE' : `${Number(i.price).toLocaleString()} ${formatCurrencyUnit(Number(i.price), coinName).toLowerCase()}`
       })));
 
     const backRow = new ActionRowBuilder().addComponents(
@@ -639,7 +639,7 @@ export async function handleShopBuyButton(interaction) {
                 const equipEmbed = buildStructuredFeedbackEmbed({
                   actionLine: `❌ Insufficient ${coinName} to buy another`,
                   statusLine: `📦 Status: Equipped existing copy from inventory`,
-                  balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
+                  balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(currentBal, coinName)}`,
                   color: '#3498DB'
                 });
                 return interaction.reply({
@@ -651,8 +651,8 @@ export async function handleShopBuyButton(interaction) {
             const missing = Math.max(0, unitPrice - currentBal);
             const errEmbed = buildStructuredFeedbackEmbed({
               actionLine: `❌ Insufficient ${coinName}`,
-              statusLine: `📦 Required: ${unitPrice.toLocaleString()} ${serverCoinEmoji} ${coinName} | Missing: ${missing.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
-              balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
+              statusLine: `📦 Required: ${unitPrice.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(unitPrice, coinName)} | Missing: ${missing.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(missing, coinName)}`,
+              balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(currentBal, coinName)}`,
               color: '#E74C3C'
             });
             return interaction.reply({
@@ -933,7 +933,7 @@ export async function handleShopBuyButton(interaction) {
     let actionLine = `${isFree ? '✅ Claimed' : '✅ Purchased'} **${result.item.name}**${qtySuffix}`;
     let statusLine = '📦 Status: In inventory';
     let requirementLine = null;
-    let balanceLine = isFree ? null : `💳 Balance: ${result.newBalance.toLocaleString()} ${serverCoinEmoji} ${coinName}`;
+    let balanceLine = isFree ? null : `💳 Balance: ${result.newBalance.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(result.newBalance, coinName)}`;
     let embedColor = '#2ECC71';
 
     if (result.packInfo && result.packInfo.ownedCount > 0) {
@@ -1224,7 +1224,7 @@ export async function handleShopBuyModalSubmit(interaction) {
             const equipEmbed = buildStructuredFeedbackEmbed({
               actionLine: `❌ Insufficient ${coinName} to buy another`,
               statusLine: `📦 Status: Equipped existing copy from inventory`,
-              balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
+              balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(currentBal, coinName)}`,
               color: '#3498DB'
             });
             return interaction.editReply({
@@ -1236,8 +1236,8 @@ export async function handleShopBuyModalSubmit(interaction) {
 
         const errEmbed = buildStructuredFeedbackEmbed({
           actionLine: `❌ Insufficient ${coinName}`,
-          statusLine: `📦 Required: ${totalCost.toLocaleString()} ${serverCoinEmoji} ${coinName} | Missing: ${missing.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
-          balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${coinName}`,
+          statusLine: `📦 Required: ${totalCost.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(totalCost, coinName)} | Missing: ${missing.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(missing, coinName)}`,
+          balanceLine: `💳 Balance: ${currentBal.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(currentBal, coinName)}`,
           color: '#E74C3C'
         });
         return interaction.editReply({
@@ -1281,7 +1281,7 @@ export async function handleShopBuyModalSubmit(interaction) {
     let actionLine = `${isFree ? '✅ Claimed' : '✅ Purchased'} **${result.item.name}**${qtySuffix}`;
     let statusLine = '📦 Status: In inventory';
     let requirementLine = null;
-    let balanceLine = isFree ? null : `💳 Balance: ${result.newBalance.toLocaleString()} ${serverCoinEmoji} ${coinName}`;
+    let balanceLine = isFree ? null : `💳 Balance: ${result.newBalance.toLocaleString()} ${serverCoinEmoji} ${formatCurrencyUnit(result.newBalance, coinName)}`;
     let embedColor = '#2ECC71';
 
     if (result.packInfo && result.packInfo.ownedCount > 0) {
@@ -2321,7 +2321,7 @@ export async function handleInventoryAction(interaction) {
       const coinName = config?.coin_name || await getCurrencyName(interaction.guildId);
 
       if (totalCoins > 0) {
-        prizeLines.push(`• ${serverCoinEmoji} **${totalCoins.toLocaleString()} ${coinName}**`);
+        prizeLines.push(`• ${serverCoinEmoji} **${totalCoins.toLocaleString()} ${formatCurrencyUnit(totalCoins, coinName)}**`);
       }
 
       for (const itemEntry of itemCounts.values()) {

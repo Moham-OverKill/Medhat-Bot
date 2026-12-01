@@ -1,7 +1,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { performance } from 'node:perf_hooks';
 import { logger, sysWarn, sysLog } from '../utils/logger.js';
-import { COIN_NAME } from '../shared.js';
+import { COIN_NAME, formatCurrencyUnit } from '../shared.js';
 import {
   fontStack,
   roundRect,
@@ -392,8 +392,7 @@ function drawCoinBox(ctx, x, y, width, height, coins, side = 'left', customCoinI
   const coinIconSize = 28; // Matches item & chest icon size (28px)
   const pad = 7;
   const coinIconY = y + (height - coinIconSize) / 2;
-  const singularCoin = (coinName.endsWith('s') || coinName.endsWith('S')) ? coinName.slice(0, -1) : coinName;
-  const coinText = coins === 1 ? `1 ${singularCoin}` : `${coins.toLocaleString()} ${coinName}`;
+  const coinText = `${coins.toLocaleString()} ${formatCurrencyUnit(coins, coinName)}`;
 
   ctx.font = `bold 13px ${fontStack}`;
   ctx.fillStyle = '#FDE68A';

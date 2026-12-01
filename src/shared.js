@@ -1,5 +1,6 @@
 // Shared utility helpers for the MVP bot
 import { PermissionFlagsBits, MessageFlags } from 'discord.js';
+import { toSingular, toPlural, inflectByCount, toDisplayLabel } from './utils/inflection.js';
 
 export const DANGEROUS_PERMISSIONS = [
   PermissionFlagsBits.Administrator,
@@ -473,13 +474,28 @@ export function registerNameResolver(resolver) {
 export const DEFAULT_COIN_NAME = 'Coins';
 export const DEFAULT_COIN_EMOJI = '🪙';
 
+export function singularizeCurrencyName(name) {
+  const clean = typeof name === 'string' ? name.trim() : '';
+  return toDisplayLabel(toSingular(clean || DEFAULT_COIN_NAME, DEFAULT_COIN_NAME)) || 'Coin';
+}
+
+export function pluralizeCurrencyName(name) {
+  const clean = typeof name === 'string' ? name.trim() : '';
+  return clean ? (toDisplayLabel(toPlural(clean, DEFAULT_COIN_NAME)) || DEFAULT_COIN_NAME) : DEFAULT_COIN_NAME;
+}
+
+export function formatCurrencyUnit(count, name) {
+  const clean = typeof name === 'string' ? name.trim() : '';
+  return toDisplayLabel(inflectByCount(count, clean || DEFAULT_COIN_NAME, DEFAULT_COIN_NAME)) || DEFAULT_COIN_NAME;
+}
+
 class DynamicCoinName {
   toString() {
     const store = guildContext.getStore();
     const guildId = store?.guildId;
     if (guildId && nameResolver) {
       const customName = nameResolver(guildId);
-      if (customName) return customName;
+      if (customName) return pluralizeCurrencyName(customName);
     }
     return DEFAULT_COIN_NAME;
   }
@@ -487,7 +503,7 @@ class DynamicCoinName {
   forGuild(guildId) {
     if (guildId && nameResolver) {
       const customName = nameResolver(guildId);
-      if (customName) return customName;
+      if (customName) return pluralizeCurrencyName(customName);
     }
     return DEFAULT_COIN_NAME;
   }
@@ -536,18 +552,21 @@ export const EMOJI_DECREASE = '<:decrease:1561015251028287629>';
 /**
  * Centralized helper to get currency name for a guild.
  * @param {string} [guildId]
+ * @param {{ raw?: boolean }} [options]
  * @returns {Promise<string>}
  */
-export async function getCurrencyName(guildId) {
+export async function getCurrencyName(guildId, { raw = false } = {}) {
   if (!guildId) return DEFAULT_COIN_NAME;
   if (nameResolver) {
     const customName = nameResolver(guildId);
-    if (customName) return customName;
+    if (customName) return raw ? String(customName).trim() : pluralizeCurrencyName(customName);
   }
   try {
     const { getGuildConfig } = await import('./storage/config.js');
     const config = await getGuildConfig(guildId);
-    return config?.coin_name || DEFAULT_COIN_NAME;
+    const resolved = config?.coin_name?.trim();
+    if (!resolved) return DEFAULT_COIN_NAME;
+    return raw ? resolved : pluralizeCurrencyName(resolved);
   } catch (_) {
     return DEFAULT_COIN_NAME;
   }

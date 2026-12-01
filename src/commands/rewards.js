@@ -15,7 +15,7 @@ import { getGuildConfig, setGuildConfig } from '../storage/config.js';
 import { updateBalance } from '../economy/service.js';
 import { logServerEvent, sendLog, sysError } from '../utils/logger.js';
 import { handleInteractionError } from '../utils/errors.js';
-import { getUserDisplayName, getUserLogName, sanitizeError, COIN_EMOJI, getCurrencyName } from '../shared.js';
+import { getUserDisplayName, getUserLogName, sanitizeError, COIN_EMOJI, getCurrencyName, formatCurrencyUnit } from '../shared.js';
 
 export const rewardsCommand = new SlashCommandBuilder()
   .setName('rewards')
@@ -47,7 +47,7 @@ export async function getRewardsPayload(guildId) {
   const coinName = await getCurrencyName(guildId);
   const boosterText = boosterMultiplier > 1 ? `\`${boosterMultiplier}x mult\`` : '`Disabled`';
   const streakText = streakBonus > 0 ? `\`+${streakBonus} each day\`` : '`Disabled`';
-  const baseText = `\`${baseDaily} ${coinName}\``;
+  const baseText = `\`${baseDaily} ${formatCurrencyUnit(baseDaily, coinName)}\``;
   const capText = `\`${streakCap} days\``;
 
   const embed = new EmbedBuilder()
@@ -227,7 +227,7 @@ export async function handleRewardsComponent(interaction) {
       const modal = new ModalBuilder().setCustomId(`rewards_streak_modal_${Date.now()}`).setTitle('Daily Streak Bonus');
       const input = new TextInputBuilder()
         .setCustomId('amount')
-        .setLabel(`${coinName} per streak day`)
+        .setLabel(`${coinName} per streak day`.slice(0, 45))
         .setStyle(TextInputStyle.Short)
         .setPlaceholder('5')
         .setRequired(false);
@@ -244,7 +244,7 @@ export async function handleRewardsComponent(interaction) {
       const modal = new ModalBuilder().setCustomId(`rewards_daily_base_modal_${Date.now()}`).setTitle('Base Daily Reward');
       const input = new TextInputBuilder()
         .setCustomId('amount')
-        .setLabel(`Base ${coinName} (Day 1)`)
+        .setLabel(`Base ${coinName} (Day 1)`.slice(0, 45))
         .setStyle(TextInputStyle.Short)
         .setPlaceholder('25')
         .setRequired(false);
@@ -275,7 +275,7 @@ export async function handleRewardsComponent(interaction) {
       const coinName = await getCurrencyName(guildId);
       const userSelect = new UserSelectMenuBuilder()
         .setCustomId('rewards_give_select')
-        .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`)
+        .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`.slice(0, 100))
         .setMinValues(1)
         .setMaxValues(1);
 
@@ -297,7 +297,7 @@ export async function handleRewardsComponent(interaction) {
       const modal = new ModalBuilder().setCustomId(`rewards_give_modal_${targetUserId}`).setTitle((`Give ${coinName}`).slice(0, 45));
       const input = new TextInputBuilder()
         .setCustomId('amount')
-        .setLabel(`${coinName} Amount`)
+        .setLabel(`${coinName} Amount`.slice(0, 45))
         .setStyle(TextInputStyle.Short)
         .setPlaceholder('1-9999')
         .setRequired(true);
@@ -362,7 +362,7 @@ export async function handleRewardsModal(interaction) {
       const coinName = await getCurrencyName(guildId);
       sendLog(interaction.guild, 'audit', 'cyan', '⚙️ Daily Rewards Configured',
         `**Admin:** \`${logName}\`\n` +
-        `**Base Daily:** \`${base.toLocaleString()} ${coinName}\`\n` +
+        `**Base Daily:** \`${base.toLocaleString()} ${formatCurrencyUnit(base, coinName)}\`\n` +
         `**Boost Multiplier:** \`${booster}x\`\n` +
         `**Streak Bonus:** \`+${bonus.toLocaleString()} each day\`\n` +
         `**Streak Cap:** \`${cap} days\``
@@ -500,7 +500,7 @@ export async function handleRewardsModal(interaction) {
         // Return to user selector instead of main menu
         const userSelect = new UserSelectMenuBuilder()
           .setCustomId('rewards_give_select')
-          .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`)
+          .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`.slice(0, 100))
           .setMinValues(1)
           .setMaxValues(1);
 
@@ -510,7 +510,7 @@ export async function handleRewardsModal(interaction) {
         );
 
         await interaction.editReply({ files: [], content: `Select a user to give ${coinName.toLowerCase()} to:`, embeds: [], components: [row, backRow] });
-        await interaction.followUp({ content: `✅ Gave **${amount.toLocaleString()} ${coinName.toLowerCase()}** to <@${targetUserId}>.`, flags: MessageFlags.Ephemeral });
+        await interaction.followUp({ content: `✅ Gave **${amount.toLocaleString()} ${formatCurrencyUnit(amount, coinName).toLowerCase()}** to <@${targetUserId}>.`, flags: MessageFlags.Ephemeral });
 
         // Real-time role re-evaluation for Richest Role
         import('../mvp/role-assignment.js').then(({ applyRichestRole }) => {

@@ -3,6 +3,7 @@ import { getPool, query } from '../storage/postgres.js';
 import { getGuildConfig, setGuildConfig } from '../storage/config.js';
 import { sysLog, sysError } from '../utils/logger.js';
 import { RARITY_COLORS, RARITY_EMOJIS, RARITY_DISPLAY } from '../shared.js';
+import { toSingular, toPlural, inflectByCount, toDisplayLabel } from '../utils/inflection.js';
 
 export const DEFAULT_LOOT_BOX_CATEGORY_NAME = 'Boxes';
 
@@ -13,20 +14,40 @@ export function singularizeCategoryName(name) {
   const raw = (name && String(name).trim().length > 0)
     ? String(name).trim()
     : DEFAULT_LOOT_BOX_CATEGORY_NAME;
-  if (/(x|ch|sh|ss)es$/i.test(raw)) return raw.slice(0, -2);
-  if (/ss$/i.test(raw)) return raw;
-  return /s$/i.test(raw) ? raw.slice(0, -1) : raw;
+  return toDisplayLabel(toSingular(raw, DEFAULT_LOOT_BOX_CATEGORY_NAME));
+}
+
+/**
+ * Derive plural display form from a category name (e.g. 'Chest' -> 'Chests', 'Box' -> 'Boxes')
+ */
+export function pluralizeCategoryName(name) {
+  const raw = (name && String(name).trim().length > 0)
+    ? String(name).trim()
+    : DEFAULT_LOOT_BOX_CATEGORY_NAME;
+  return toDisplayLabel(toPlural(raw, DEFAULT_LOOT_BOX_CATEGORY_NAME)) || DEFAULT_LOOT_BOX_CATEGORY_NAME;
+}
+
+/**
+ * Resolve singular or plural category unit based on count.
+ */
+export function formatBoxUnit(count, name) {
+  const raw = (name && String(name).trim().length > 0)
+    ? String(name).trim()
+    : DEFAULT_LOOT_BOX_CATEGORY_NAME;
+  return toDisplayLabel(inflectByCount(count, raw, DEFAULT_LOOT_BOX_CATEGORY_NAME)) || DEFAULT_LOOT_BOX_CATEGORY_NAME;
 }
 
 /**
  * Get the custom category name for loot boxes (default: 'Boxes')
  */
-export async function getLootBoxCategoryName(guildId) {
+export async function getLootBoxCategoryName(guildId, { raw = false } = {}) {
   if (!guildId) return DEFAULT_LOOT_BOX_CATEGORY_NAME;
   try {
     const config = await getGuildConfig(guildId);
     const customName = config?.loot_box_category_name?.trim();
-    return customName && customName.length > 0 ? customName.slice(0, 32) : DEFAULT_LOOT_BOX_CATEGORY_NAME;
+    if (!customName || customName.length === 0) return DEFAULT_LOOT_BOX_CATEGORY_NAME;
+    const bounded = customName.slice(0, 32);
+    return raw ? bounded : pluralizeCategoryName(bounded);
   } catch {
     return DEFAULT_LOOT_BOX_CATEGORY_NAME;
   }

@@ -86,7 +86,7 @@ test('getSettingsHint for other pages', () => {
   assert.ok(postHint.description.includes('⚠️ **Note:**'));
   assert.ok(postHint.description.includes('or add them as level rewards in **[⭐ Levels]**'));
   assert.ok(postHint.description.includes('➕ **New Post:**'));
-  assert.ok(postHint.description.includes('Pick an item, pack, or rewards, select the channel, configure it, and publish it into chat.'));
+  assert.ok(postHint.description.includes('Pick an item, pack, or reward, select the channel, configure it, and publish it into chat.'));
   assert.ok(postHint.description.includes('⚙️ **Config:**'));
   assert.ok(postHint.description.includes('daily free rewards'));
   assert.ok(postHint.description.includes('📝 **Edit Post:**'));

@@ -11,6 +11,7 @@ import {
   getUserLogName,
   COIN_EMOJI,
   COIN_NAME,
+  formatCurrencyUnit,
   getCurrencyName,
   executeWithRetry,
   sleep,
@@ -742,7 +743,7 @@ function buildMvpEmbed(winners, rewardAmount = 0, guildId = null) {
   if (rewardAmount > 0) {
     const coinName = guildId ? COIN_NAME.forGuild(guildId) : COIN_NAME.toString();
     const coinEmoji = guildId ? COIN_EMOJI.forGuild(guildId) : '🪙';
-    lines.push(`${coinEmoji} **Reward:** ${formatNumber(rewardAmount)} ${coinName.toLowerCase()} deposited to bank!`, '────────────────────────');
+    lines.push(`${coinEmoji} **Reward:** ${formatNumber(rewardAmount)} ${formatCurrencyUnit(rewardAmount, coinName).toLowerCase()} deposited to bank!`, '────────────────────────');
   }
 
   for (let index = 0; index < display.length; index += 1) {

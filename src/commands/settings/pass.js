@@ -946,7 +946,7 @@ export async function handlePassComponent(interaction) {
 
         const coinsInput = new TextInputBuilder()
           .setCustomId('pass_coins_input')
-          .setLabel(`${coinName} reward amount`)
+          .setLabel(`${coinName} reward amount`.slice(0, 45))
           .setStyle(TextInputStyle.Short)
           .setPlaceholder('None')
           .setMaxLength(8)

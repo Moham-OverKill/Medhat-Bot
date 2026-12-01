@@ -42,7 +42,8 @@ import { handleSettingsHint } from './settings/hints.js';
 import { handleOrganizeComponent, handleOrganizeSettings } from './settings/organize.js';
 import { handleQuestsComponent } from './quests-dashboard.js';
 import { handleInteractionError } from '../utils/errors.js';
-import { COIN_EMOJI, COIN_NAME, getCurrencyName, getUserLogName, resolveComponentEmoji, formatCurrentImageDescription, isBackDisabled } from '../shared.js';
+import { validateCustomDisplayName } from '../utils/inflection.js';
+import { COIN_EMOJI, COIN_NAME, getCurrencyName, formatCurrencyUnit, getUserLogName, resolveComponentEmoji, formatCurrentImageDescription, isBackDisabled } from '../shared.js';
 
 // /settings command - unified control panel
 export const settingsCommand = new SlashCommandBuilder()
@@ -228,7 +229,7 @@ export async function showCoinsSubMenu(interaction) {
             .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
             .setCustomId('rewards_give_btn')
-            .setLabel(`Give ${coinName}`)
+            .setLabel(`Give ${coinName}`.slice(0, 80))
             .setEmoji('💸')
             .setStyle(ButtonStyle.Success)
     );
@@ -316,6 +317,7 @@ export async function showCoinsCustomizeModal(interaction) {
         .setLabel('Coins Name')
         .setStyle(TextInputStyle.Short)
         .setPlaceholder('Coins')
+        .setMaxLength(20)
         .setRequired(false);
     if (currentCoinName && currentCoinName !== 'Coins') {
         nameInput.setValue(currentCoinName);
@@ -587,7 +589,7 @@ export async function handleSettingsComponent(interaction) {
             sendLog(interaction.guild, 'audit', 'cyan', '⚙️ Vote Reward Config Changed',
                 `**Admin:** \`${logName}\`\n` +
                 `**Setting:** ${coinName} Per Vote\n` +
-                `**New Value:** \`${amount.toLocaleString()}\` ${coinName.toLowerCase()}`
+                `**New Value:** \`${amount.toLocaleString()}\` ${formatCurrencyUnit(amount, coinName).toLowerCase()}`
             );
 
             await showCoinsSubMenu(interaction);
@@ -611,7 +613,7 @@ export async function handleSettingsComponent(interaction) {
             sendLog(interaction.guild, 'audit', 'cyan', '⚙️ Tag Reward Config Changed',
                 `**Admin:** \`${logName}\`\n` +
                 `**Setting:** ${coinName} per day\n` +
-                `**New Value:** \`${amount.toLocaleString()}\` ${coinName.toLowerCase()}`
+                `**New Value:** \`${amount.toLocaleString()}\` ${formatCurrencyUnit(amount, coinName).toLowerCase()}`
             );
 
             await showCoinsSubMenu(interaction);
@@ -879,13 +881,13 @@ export async function handleSettingsComponent(interaction) {
             let newCoinName = null;
 
             if (coinName && coinName.trim()) {
-                const input = coinName.trim();
-                if (input.length > 32) {
+                const validation = validateCustomDisplayName(coinName, { maxLength: 20, label: 'Currency name' });
+                if (!validation.valid) {
                     nameStatus = 'Failed ❌';
-                    nameReason = 'Currency name cannot be longer than 32 characters.';
+                    nameReason = validation.error.replace(/^❌\s*\*\*Invalid [^*]+\*\*:\s*/i, '');
                 } else {
-                    newCoinName = input;
-                    nameStatus = input.toLowerCase() === 'coins' ? 'Default ⏪' : 'Updated ✅';
+                    newCoinName = validation.cleaned;
+                    nameStatus = validation.cleaned.toLowerCase() === 'coins' ? 'Default ⏪' : 'Updated ✅';
                 }
             } else {
                 newCoinName = 'Coins';
