@@ -192,7 +192,7 @@ test('Chest Assets, Storage Thread Sync & UI Standardization Suite', async (t) =
     assert.ok(optionValues.includes('market_chests'), 'Shop dropdown must contain market_chests option');
 
     const chestOption = shopSelect.options.find(o => o.data.value === 'market_chests');
-    assert.equal(chestOption.data.label, 'Chests');
+    assert.equal(chestOption.data.label, 'Boxes');
 
     // 2. Check Items management panel button row (should only have Back and Post)
     const itemsPanel = await getShopSetupPayload(mockInteraction.guild, guildId, mockInteraction);

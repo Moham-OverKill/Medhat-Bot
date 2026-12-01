@@ -7,7 +7,7 @@ import {
   ButtonStyle
 } from 'discord.js';
 import { getShopCategories, getShopItems } from '../economy/shop.js';
-import { getLootBoxes, getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../economy/lootbox.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxes, getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../economy/lootbox.js';
 import { getItemRarityEmoji, RARITY_WEIGHTS, safeSetButtonEmoji, sortItemsByRarity } from '../shared.js';
 import { handleInteractionError } from '../utils/errors.js';
 import { sysError } from '../utils/logger.js';
@@ -109,7 +109,7 @@ async function buildItemsViewData(guild, targetCatId = null, targetPage = 1) {
   if (allChests.length > 0) {
     availableCategories.push({
       id: 'lootboxes',
-      name: lootBoxCatName || 'Rewards',
+      name: lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME,
       emoji: lootBoxEmoji || '🎁',
       items: allChests,
       isLootBox: true

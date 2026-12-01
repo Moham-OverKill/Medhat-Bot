@@ -26,6 +26,7 @@ import { handleInventoryButton, getCoinThumbnailUrl } from './bank.js';
 import { isMemberBooster } from './colors.js';
 import { COIN_EMOJI, COIN_NAME, getCurrencyName, getCurrencyEmoji, safeSetButtonEmoji, parseSelectEmoji, getUserDisplayName, getUserLogName, isBackDisabled } from '../shared.js';
 import { sendLog, sysLog, sysError, checkChannelPermissions } from '../utils/logger.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME } from '../economy/lootbox.js';
 import { handleInteractionError } from '../utils/errors.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -226,8 +227,8 @@ export const ADMIN_SHORTCUT_REGISTRY = {
   },
   chests: {
     id: 'chests',
-    name: 'Rewards',
-    label: 'REWARDS',
+    name: DEFAULT_LOOT_BOX_CATEGORY_NAME,
+    label: DEFAULT_LOOT_BOX_CATEGORY_NAME.toUpperCase(),
     description: 'Configure prize rates, items, and drops',
     emoji: '🎁',
     buttonCustomId: 'admin_hub_chests'
@@ -1425,7 +1426,7 @@ export async function generateAdminInterfaceBanner(shortcutOrder = null, options
         if (!lootBoxEmoji) lootBoxEmoji = await getLootBoxCategoryEmoji(guildId);
       } catch {}
     }
-    if (!lootBoxName) lootBoxName = 'Rewards';
+    if (!lootBoxName) lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME;
     if (!lootBoxEmoji) lootBoxEmoji = '🎁';
   }
 
@@ -1504,7 +1505,7 @@ export async function generateAdminInterfaceBanner(shortcutOrder = null, options
           itemMeta.label = (coinName || 'Coins').toUpperCase();
           itemMeta.emoji = coinEmoji || '🪙';
         } else if (item.id === 'chests' || item.id === 'lootboxes') {
-          itemMeta.label = (lootBoxName || 'REWARDS').toUpperCase();
+          itemMeta.label = (lootBoxName || DEFAULT_LOOT_BOX_CATEGORY_NAME).toUpperCase();
           itemMeta.emoji = lootBoxEmoji || '🎁';
         }
         await drawShortcutCard(ctx, x, y, cardW, cardH, itemMeta, bgColor);
@@ -2164,7 +2165,7 @@ export async function showAdminInterfaceSlotAssign(interaction, slotIndex) {
   const currentMeta = ADMIN_SHORTCUT_REGISTRY[currentId];
   const coinName = await getCurrencyName(guildId);
   const coinEmoji = await getCurrencyEmoji(guildId);
-  let lootBoxName = 'Rewards';
+  let lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME;
   let lootBoxEmoji = '🎁';
   try {
     const { getLootBoxCategoryName, getLootBoxCategoryEmoji } = await import('../economy/lootbox.js');

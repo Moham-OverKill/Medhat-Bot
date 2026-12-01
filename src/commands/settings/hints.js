@@ -1,8 +1,8 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
-import { getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../../economy/lootbox.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../../economy/lootbox.js';
 import { getCurrencyName, getCurrencyEmoji } from '../../shared.js';
 
-export function getSettingsHint(pageKey, lootBoxName = 'Rewards', lootBoxEmoji = '🎁', coinName = 'Coins', coinEmoji = '🪙') {
+export function getSettingsHint(pageKey, lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME, lootBoxEmoji = '🎁', coinName = 'Coins', coinEmoji = '🪙') {
   const boxTag = `**[${lootBoxEmoji} ${lootBoxName}]**`;
   const hints = {
     coins: {
@@ -23,19 +23,19 @@ export function getSettingsHint(pageKey, lootBoxName = 'Rewards', lootBoxEmoji =
         'This is where all your server items are stored and managed.\n\n' +
         `⚠️ **Create First:** It is recommended to create items here before setting up other features. You can then add items as level rewards or XP boosters in **[⭐ Levels]**, or as prizes inside ${boxTag}.\n\n` +
         '🏷️ **Item Roles:** When you create an item, a Discord role is created and attached to it. When members equip an item using `/inventory`, they get that role. If they unequip, drop, sell, or trade the item, the role is removed automatically, unless they still own more copies of the item.\n\n' +
-        `⚙️ **Config:** You can make an item Untradable if you want it to be exclusive so it cannot be traded or won in ${boxTag}. You can also set a Duration (like 7 days or 30 days) for temporary items, such as XP boost items or VIP.\n\n` +
+        `⚙️ **Config:** You can make an item "Untradable" if you want it to be exclusive so it cannot be traded or won in ${boxTag}. You can also set a Duration (like 7 days or 30 days) for temporary items, such as XP boost items or VIP.\n\n` +
         '📁 **Categories:** Organize your items and control how roles behave:\n' +
         '• **Single (Swap):** Equipping an item removes the previous one. Best for Colors or Role Icons so roles switch smoothly without clashing or overwriting each other.\n' +
         '• **Multi (Stack):** Members can equip and wear multiple items from this category at the same time.\n\n' +
         '📦 **Packs:** Bundle multiple items together into one package so members can buy everything in one click. Great for special offers, limited-time sales, and discounts.\n\n' +
         "🗑️ **Editing & Deleting:** You can edit any item anytime (change name, image, or see who holds it). When deleting an item, it will be removed from everyone's inventory and the role will be removed from all users. You can choose to keep the role or delete it with the item when confirming the deletion.\n\n" +
-        `✅ **What's Next?:** Creating items here adds them to your storage, but members cannot buy them yet. Go to **[📢 Post]** to post items in channels for members to buy, add them as level rewards in **[⭐ Levels]**, or set them to "tradable" so they can be found in ${boxTag}.`
+        `✅ **What's Next?:** Creating items here adds them to your storage, but members cannot buy them yet. Go to **[📢 Post]** to post items in channels for members to buy, add them as level rewards in **[⭐ Levels]**, or set them to "Tradable" so they can be found in ${boxTag}.`
     },
     chests: {
       title: `HINT: ${lootBoxName}`,
       description:
         `Create ${lootBoxName.toLowerCase()} that give random rewards and ${coinName.toLowerCase()} when opened.\n\n` +
-        `⚠️ **Note:** Items must be created in **[🏷️ Items]** first and set to \`Tradable\`\n` +
+        `⚠️ **Note:** Items must be created in **[🏷️ Items]** first and set to "Tradable"\n` +
         `so they can be won as prizes here.\n\n` +
         `⚙️ **Config:** Set min and max ${coinName.toLowerCase()} rewards, and drop chances for each item rarity.\n\n` +
         `🖼️ **Appearance:** Customize what ${lootBoxName.toLowerCase()} are called and their emoji.\n` +
@@ -96,7 +96,7 @@ export async function handleSettingsHint(interaction) {
   const parts = interaction.customId.split('_');
   const pageKey = parts[2]; // e.g. 'coins', 'items', 'chests', 'post', 'economy'
   const [lootBoxName, lootBoxEmoji, coinName, coinEmoji] = await Promise.all([
-    getLootBoxCategoryName(interaction.guildId).catch(() => 'Rewards'),
+    getLootBoxCategoryName(interaction.guildId).catch(() => DEFAULT_LOOT_BOX_CATEGORY_NAME),
     getLootBoxCategoryEmoji(interaction.guildId).catch(() => '🎁'),
     getCurrencyName(interaction.guildId).catch(() => 'Coins'),
     getCurrencyEmoji(interaction.guildId).catch(() => '🪙')

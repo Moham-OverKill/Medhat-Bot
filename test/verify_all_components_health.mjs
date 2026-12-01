@@ -202,6 +202,16 @@ describe('Global Component Feedback & Error Handling Audit Suite', () => {
       assert.match(payload.content || '', /negative|greater|valid/i);
     });
 
+    it('handleStreakModal should reject streak inputs exceeding maximum safe limit without querying DB', async () => {
+      const inter = createMockInteraction(`admin_user_stkmod_${targetId}`, {
+        fields: { new_streak: '3900000000' }
+      });
+
+      await handleStreakModal(inter);
+      const payload = inter.replyPayload || inter.followUpPayload || inter.editReplyPayload;
+      assert.match(payload.content || '', /too large|maximum/i);
+    });
+
     it('handleLevelModal should reject invalid non-numeric level inputs', async () => {
       const inter = createMockInteraction(`admin_user_lvlmod_${targetId}`, {
         fields: { new_level: 'xyz' }
@@ -210,6 +220,16 @@ describe('Global Component Feedback & Error Handling Audit Suite', () => {
       await handleLevelModal(inter);
       const payload = inter.replyPayload || inter.followUpPayload || inter.editReplyPayload;
       assert.match(payload.content || '', /valid/i);
+    });
+
+    it('handleLevelModal should reject absurdly large level inputs before database writes', async () => {
+      const inter = createMockInteraction(`admin_user_lvlmod_${targetId}`, {
+        fields: { new_level: '999999' }
+      });
+
+      await handleLevelModal(inter);
+      const payload = inter.replyPayload || inter.followUpPayload || inter.editReplyPayload;
+      assert.match(payload.content || '', /too large|maximum/i);
     });
 
     it('handleAdminGiveModal should reject zero or negative quantities', async () => {

@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { getPool } from '../storage/postgres.js';
 import { sysLog, sysWarn, sysError } from './logger.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME } from '../economy/lootbox.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,7 +39,7 @@ export const IMAGE_HOST_CHANNELS = {
 export const CATEGORY_THEMES = {
   items: { name: 'Items', color: '#5865F2', hexNumber: 0x5865F2 },
   avatars: { name: 'Avatars', color: '#57F287', hexNumber: 0x57F287 },
-  boxes: { name: 'Rewards', color: '#FEE75C', hexNumber: 0xFEE75C },
+  boxes: { name: DEFAULT_LOOT_BOX_CATEGORY_NAME, color: '#FEE75C', hexNumber: 0xFEE75C },
   embeds: { name: 'Embeds', color: '#EB459E', hexNumber: 0xEB459E }
 };
 

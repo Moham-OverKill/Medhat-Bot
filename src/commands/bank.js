@@ -43,6 +43,8 @@ import {
   query
 } from '../economy/shop.js';
 import {
+  DEFAULT_LOOT_BOX_CATEGORY_NAME,
+  singularizeCategoryName,
   getLootBoxCategoryName,
   getLootBoxCategoryEmoji,
   getLootBox,
@@ -1587,9 +1589,7 @@ export async function handleInventoryCategorySelect(interaction, targetPage = 1,
 
     const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
 
     // Build List with role mentions or loot box tags
     const listLines = isLootBox
@@ -1929,9 +1929,7 @@ export async function handleInventoryItemSelect(interaction) {
       const coinName = config?.coin_name || await getCurrencyName(interaction.guildId);
       const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
       const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-      const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-        ? lootBoxCatName.slice(0, -1) 
-        : lootBoxCatName;
+      const singularName = singularizeCategoryName(lootBoxCatName);
 
       const sections = [];
       sections.push(`**Quantity:** \`x${displayQty}\``);
@@ -2335,10 +2333,8 @@ export async function handleInventoryAction(interaction) {
       }
 
       const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId) || '🎁';
-      const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId) || 'Rewards';
-      const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-        ? lootBoxCatName.slice(0, -1) 
-        : lootBoxCatName;
+      const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId) || DEFAULT_LOOT_BOX_CATEGORY_NAME;
+      const singularName = singularizeCategoryName(lootBoxCatName);
 
       // Build Result Embed (Replaces previous message gracefully in-place)
       const rewardsText = prizeLines.length > 0 

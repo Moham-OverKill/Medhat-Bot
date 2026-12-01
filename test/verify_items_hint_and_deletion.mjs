@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PermissionFlagsBits } from 'discord.js';
 import { getSettingsHint, handleSettingsHint } from '../src/commands/settings/hints.js';
+import { singularizeCategoryName } from '../src/economy/lootbox.js';
 import {
   handleDeleteItemSelect,
   handleDeleteItemConfirmOnly,
@@ -30,11 +31,29 @@ test('getSettingsHint for items generates correct title and plain English conten
   assert.ok(customHint.description.includes('🗑️ **Editing & Deleting:**'), 'Should contain deletion explanation');
 
   const defaultHint = getSettingsHint('items');
-  assert.ok(defaultHint.description.includes('**[🎁 Rewards]**'), 'Should default to Rewards');
+  assert.ok(defaultHint.description.includes('**[🎁 Boxes]**'), 'Should default to Boxes');
+  assert.ok(defaultHint.description.includes('"Untradable"'), 'Should quote and capitalize Untradable');
+  assert.ok(defaultHint.description.includes('"Tradable"'), 'Should quote and capitalize Tradable');
+  assert.ok(!defaultHint.description.includes('"tradable"'), 'Should not use lowercase "tradable"');
+});
+
+test('singularizeCategoryName cleanly derives singular display names for Boxes and common plurals', () => {
+  assert.equal(singularizeCategoryName('Boxes'), 'Box');
+  assert.equal(singularizeCategoryName('Mystery Boxes'), 'Mystery Box');
+  assert.equal(singularizeCategoryName('BOXES'), 'BOX');
+  assert.equal(singularizeCategoryName('Chests'), 'Chest');
+  assert.equal(singularizeCategoryName('Crates'), 'Crate');
+  assert.equal(singularizeCategoryName('Pouches'), 'Pouch');
+  assert.equal(singularizeCategoryName('Stashes'), 'Stash');
+  assert.equal(singularizeCategoryName('Passes'), 'Pass');
+  assert.equal(singularizeCategoryName('Cases'), 'Case');
+  assert.equal(singularizeCategoryName('Prizes'), 'Prize');
+  assert.equal(singularizeCategoryName('Loot Pass'), 'Loot Pass');
+  assert.equal(singularizeCategoryName(''), 'Box');
 });
 
 test('getSettingsHint for other pages', () => {
-  const coinsHint = getSettingsHint('coins', 'Rewards', '🎁', 'Gold', '🪙');
+  const coinsHint = getSettingsHint('coins', 'Boxes', '🎁', 'Gold', '🪙');
   assert.equal(coinsHint.title, 'HINT: Gold');
   assert.ok(coinsHint.description.includes('📅 **Daily:**'));
   assert.ok(coinsHint.description.includes('🏷️ **Tag:** Gives daily gold'));
@@ -45,7 +64,7 @@ test('getSettingsHint for other pages', () => {
   const chestsHint = getSettingsHint('chests', 'Mystery Crates', '🎁', 'Coins', '🪙');
   assert.equal(chestsHint.title, 'HINT: Mystery Crates');
   assert.ok(chestsHint.description.includes('⚠️ **Note:**'));
-  assert.ok(chestsHint.description.includes('`Tradable`'));
+  assert.ok(chestsHint.description.includes('"Tradable"'));
   assert.ok(chestsHint.description.includes('**[🏷️ Items]**'));
   assert.ok(chestsHint.description.includes('⚙️ **Config:**'));
   assert.ok(chestsHint.description.includes('🖼️ **Appearance:**'));
@@ -58,9 +77,9 @@ test('getSettingsHint for other pages', () => {
   assert.ok(chestsHint.description.includes('**[⭐ Levels]**'));
 
   const defaultChestsHint = getSettingsHint('chests');
-  assert.equal(defaultChestsHint.title, 'HINT: Rewards');
+  assert.equal(defaultChestsHint.title, 'HINT: Boxes');
   assert.ok(defaultChestsHint.description.includes('custom closed and opened images'));
-  assert.ok(defaultChestsHint.description.includes('Select from the menu above to edit or delete any rewards.'));
+  assert.ok(defaultChestsHint.description.includes('Select from the menu above to edit or delete any boxes.'));
 
   const postHint = getSettingsHint('post', 'Rewards', '🎁');
   assert.equal(postHint.title, 'HINT: Post');

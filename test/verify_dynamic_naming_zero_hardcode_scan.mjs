@@ -34,7 +34,11 @@ test('Zero hardcoded chest, box, or lootbox terms in user-facing texts', async (
             trimmed.includes("|| 'Loot Boxes'") ||
             trimmed.includes('|| "Loot Boxes"') ||
             trimmed.includes("|| 'Loot Box'") ||
-            trimmed.includes('|| "Loot Box"')
+            trimmed.includes('|| "Loot Box"') ||
+            trimmed.includes("|| 'Boxes'") ||
+            trimmed.includes('|| "Boxes"') ||
+            trimmed.includes("|| 'Box'") ||
+            trimmed.includes('|| "Box"')
           ) {
             violations.push({
               file: relativePath,

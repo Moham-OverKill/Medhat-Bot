@@ -11,6 +11,7 @@ import {
 import { handleInteractionError } from '../utils/errors.js';
 import { getGuildConfig } from '../storage/config.js';
 import { COIN_NAME } from '../shared.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxCategoryName } from '../economy/lootbox.js';
 
 export const helpCommand = new SlashCommandBuilder()
   .setName('help')
@@ -25,7 +26,7 @@ export async function handleHelpCommand(interaction) {
     const guildId = interaction.guildId;
     const config = guildId ? await getGuildConfig(guildId) : null;
     const botName = config?.bot_name || interaction.client.user?.username || 'Medhat';
-    let lootBoxCatName = 'rewards';
+    let lootBoxCatName = DEFAULT_LOOT_BOX_CATEGORY_NAME.toLowerCase();
     if (guildId) {
       try {
         const { getLootBoxCategoryName } = await import('../economy/lootbox.js');

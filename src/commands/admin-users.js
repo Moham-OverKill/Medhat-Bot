@@ -15,7 +15,7 @@ import {
 import { getPool } from '../storage/postgres.js';
 import { sanitizeError, getUserDisplayName, getUserLogName, sortItemsByRarity, formatInventoryItemLine, safeTruncate, COIN_EMOJI, parseSelectEmoji, safeSetButtonEmoji, getItemRarityEmoji, isBackDisabled } from '../shared.js';
 import { getShopCategories, getUserInventory, syncInventoryWithDiscord, getSynthesizedInventory, getItemImage, getShopItems } from '../economy/shop.js';
-import { getLootBoxes, getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../economy/lootbox.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME, singularizeCategoryName, getLootBoxes, getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../economy/lootbox.js';
 import { logger, sendLog, sysLog, sysError } from '../utils/logger.js';
 import { buildPaginatedSelectMenu } from '../utils/paginator.js';
 import { handleInteractionError } from '../utils/errors.js';
@@ -231,7 +231,7 @@ export async function handleBalanceModal(interaction) {
 
     const newBalance = parseInt(rawVal, 10);
 
-    if (!Number.isSafeInteger(newBalance) || newBalance < 0) {
+    if (!/^\d+$/.test(rawVal) || !Number.isSafeInteger(newBalance) || newBalance < 0) {
         return interaction.followUp({ content: '❌ Invalid balance. Please enter a valid non-negative integer.', flags: MessageFlags.Ephemeral });
     }
 
@@ -347,6 +347,9 @@ export async function handleStreakModal(interaction) {
     }
 
     const newStreak = parseInt(newStreakText, 10);
+    if (!Number.isSafeInteger(newStreak) || newStreak > 1000000) {
+        return interaction.followUp({ content: '❌ Streak value is too large. Maximum allowed is 1,000,000.', flags: MessageFlags.Ephemeral });
+    }
     const guildId = interaction.guildId;
     const pool = getPool();
 
@@ -464,10 +467,14 @@ export async function handleLevelModal(interaction) {
         return;
     }
 
+    if (!/^\d+$/.test(rawLevel)) {
+        return interaction.followUp({ content: '❌ Invalid level. Please enter a valid non-negative integer.', flags: MessageFlags.Ephemeral });
+    }
+
     const newLevel = parseInt(rawLevel, 10);
 
-    if (isNaN(newLevel) || newLevel < 0) {
-        return interaction.followUp({ content: '❌ Invalid level. Please enter a valid non-negative number.', flags: MessageFlags.Ephemeral });
+    if (!Number.isSafeInteger(newLevel) || newLevel > 10000) {
+        return interaction.followUp({ content: '❌ Level is too large. Maximum allowed is 10,000.', flags: MessageFlags.Ephemeral });
     }
 
     const guildId = interaction.guildId;
@@ -480,6 +487,9 @@ export async function handleLevelModal(interaction) {
         const incrementXp = Math.max(1, parseInt(config.battlepass_xp_increment, 10) > 0 ? parseInt(config.battlepass_xp_increment, 10) : 50);
         const { getTotalXpForLevel } = await import('./settings/pass-engine.js');
         const targetXp = getTotalXpForLevel(newLevel, baseXp, incrementXp);
+        if (!Number.isFinite(targetXp) || targetXp > 999999999999) {
+            return interaction.followUp({ content: '❌ Resulting XP exceeds maximum storage limit for this level.', flags: MessageFlags.Ephemeral });
+        }
 
         const targetMember = await interaction.guild.members.fetch(targetUserId).catch(() => null);
 
@@ -801,7 +811,7 @@ export async function buildAdminRemoveSelectMenu(guildId, targetUserId, currentF
             });
         }
         if (hasLootBoxes) {
-            const lbLabel = safeTruncate(lootBoxCatName || 'Rewards', 50);
+            const lbLabel = safeTruncate(lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME, 50);
             const lbEmoji = parseSelectEmoji(lootBoxEmoji, guild, '🎁') || '🎁';
             folderOptions.push({
                 label: lbLabel,
@@ -855,7 +865,7 @@ export async function buildAdminRemoveSelectMenu(guildId, targetUserId, currentF
     } else if (currentFolder === 'lootboxes') {
         folderItems = lootBoxItems;
         folderItems.sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
-        const boxName = lootBoxCatName || 'Rewards';
+        const boxName = lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME;
         placeholder = safeTruncate(`🗑️ Remove Items (${boxName})`, 100);
         backValue = 'rem_back_root';
     } else if (currentFolder.startsWith('cat_')) {
@@ -893,7 +903,7 @@ export async function buildAdminRemoveSelectMenu(guildId, targetUserId, currentF
             const isTemp = !!(i.expires_at || 
                            (i.duration_seconds && i.duration_seconds > 0) || 
                            (i.duration_hours && i.duration_hours > 0));
-            const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+            const singularName = singularizeCategoryName(lootBoxCatName);
             const statusText = isChest
                 ? singularName
                 : (isAdminIdentified ? 'Admin Granted' : (isTemp ? (i.is_active ? 'Active' : 'Inactive') : (i.is_active ? 'Equipped' : 'Unequipped')));
@@ -1292,7 +1302,7 @@ export async function buildAdminGiveSelectMenu(guildId, targetUserId, currentFol
             });
         }
         if (hasLootBoxes) {
-            const lbLabel = safeTruncate(lootBoxCatName || 'Rewards', 50);
+            const lbLabel = safeTruncate(lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME, 50);
             const lbEmoji = parseSelectEmoji(lootBoxEmoji, guild, '🎁') || '🎁';
             folderOptions.push({
                 label: lbLabel,
@@ -1346,7 +1356,7 @@ export async function buildAdminGiveSelectMenu(guildId, targetUserId, currentFol
     } else if (currentFolder === 'lootboxes') {
         folderItems = lootBoxes.map(b => ({ ...b, isChest: true }));
         folderItems.sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
-        const boxName = lootBoxCatName || 'Rewards';
+        const boxName = lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME;
         placeholder = safeTruncate(`🎁 Give Items (${boxName})`, 100);
         backValue = 'give_back_root';
     } else if (currentFolder.startsWith('cat_')) {
@@ -1373,11 +1383,11 @@ export async function buildAdminGiveSelectMenu(guildId, targetUserId, currentFol
         pageSize: 20,
         mapOption: i => {
             const isChest = i.isChest || i.item_type === 'loot_box';
-            const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+            const singularName = singularizeCategoryName(lootBoxCatName);
             const emoji = isChest
                 ? (parseSelectEmoji(lootBoxEmoji, guild, '🎁') || '🎁')
                 : getItemRarityEmoji(i);
-            const desc = isChest ? (lootBoxCatName || 'Rewards') : (i.role_id ? 'Role Item' : 'Inventory Item');
+            const desc = isChest ? (lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME) : (i.role_id ? 'Role Item' : 'Inventory Item');
             return {
                 label: safeTruncate(i.name || (isChest ? `${singularName} #${i.id}` : `Item #${i.id}`), 100),
                 value: isChest ? `give_chest_${i.id}` : `give_item_${i.id}`,
@@ -1470,7 +1480,7 @@ export async function handleAdminGiveSelect(interaction) {
         if (isChest) {
             const boxRes = await pool.query('SELECT name FROM loot_boxes WHERE id = $1', [itemId]);
             const lootBoxCatName = await getLootBoxCategoryName(guildId);
-            const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+            const singularName = singularizeCategoryName(lootBoxCatName);
             itemName = boxRes.rows[0]?.name || singularName;
         } else {
             const itemRes = await pool.query('SELECT name FROM shop_items WHERE id = $1', [itemId]);
@@ -1547,7 +1557,7 @@ export async function handleAdminGiveModal(interaction) {
             if (boxRes.rows.length === 0) {
                 await client.query('ROLLBACK');
                 const lootBoxCatName = await getLootBoxCategoryName(guildId);
-                const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+                const singularName = singularizeCategoryName(lootBoxCatName);
                 return interaction.followUp({ content: `❌ ${singularName} not found.`, flags: MessageFlags.Ephemeral });
             }
             const box = boxRes.rows[0];

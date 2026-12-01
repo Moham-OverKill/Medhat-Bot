@@ -2,7 +2,7 @@ import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlag
 import { getPool } from '../../storage/postgres.js';
 import { getGuildConfig } from '../../storage/config.js';
 import { COIN_EMOJI, COIN_NAME, isBackDisabled } from '../../shared.js';
-import { getLootBoxCategoryName } from '../../economy/lootbox.js';
+import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxCategoryName } from '../../economy/lootbox.js';
 import { sysLog } from '../../utils/logger.js';
 
 export async function handleEconomySettings(interaction) {
@@ -26,7 +26,7 @@ async function showEconomyDashboard(interaction, view) {
     const guildId = interaction.guildId;
     const coinEmoji = COIN_EMOJI.forGuild(guildId);
     const coinName = COIN_NAME.forGuild(guildId);
-    const lootBoxName = await getLootBoxCategoryName(guildId).catch(() => 'Rewards');
+    const lootBoxName = await getLootBoxCategoryName(guildId).catch(() => DEFAULT_LOOT_BOX_CATEGORY_NAME);
     
     sysLog('Economy Dashboard Opened', { user: interaction.user.id, guild: guildId, detail: `View: ${view}` });
     

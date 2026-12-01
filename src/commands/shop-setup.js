@@ -40,6 +40,8 @@ import {
   validateRoleUniqueness
 } from '../economy/shop.js';
 import {
+  DEFAULT_LOOT_BOX_CATEGORY_NAME,
+  singularizeCategoryName,
   getLootBoxes,
   getLootBox,
   createLootBox,
@@ -389,9 +391,7 @@ export async function handleLootBoxesPage(interaction, statusMessage = null) {
   try {
     const guildId = interaction.guildId;
     const lootBoxCatName = await getLootBoxCategoryName(guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const lootBoxEmoji = await getLootBoxCategoryEmoji(guildId);
     const config = await getGuildConfig(guildId);
     const serverCoinEmoji = config?.coin_emoji || DEFAULT_COIN_EMOJI || '🪙';
@@ -1438,8 +1438,8 @@ export async function handleAssignCategorySelect(interaction) {
 // NEW ITEM ATTRIBUTE HANDLERS (Item Created panel - no auto-save)
 // ============================================================
 
-export function getTradableOptions(lootBoxName = 'Rewards') {
-  const name = (lootBoxName && lootBoxName.trim().length > 0) ? lootBoxName.trim() : 'Rewards';
+export function getTradableOptions(lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME) {
+  const name = (lootBoxName && lootBoxName.trim().length > 0) ? lootBoxName.trim() : DEFAULT_LOOT_BOX_CATEGORY_NAME;
   return [
     { label: 'Unlocked', value: 'tradable',   emoji: '🔓', description: `Can be traded, dropped, or found in ${name.toLowerCase()}` },
     { label: 'Locked',   value: 'untradable', emoji: '🔒', description: `Cannot be traded, dropped, or found in ${name.toLowerCase()}` }
@@ -2699,7 +2699,7 @@ export async function handleShopPostPublish(interaction) {
       const box = await getLootBox(item.loot_box_id, interaction.guildId);
       if (!box) {
         const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-        const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+        const singularName = singularizeCategoryName(lootBoxCatName);
         return interaction.followUp({
           content: `❌ ${singularName} configuration not found.`,
           flags: MessageFlags.Ephemeral
@@ -2714,8 +2714,9 @@ export async function handleShopPostPublish(interaction) {
       if (!hasCoins && !hasItems) {
         const coinName = await getCurrencyName(interaction.guildId);
         const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
+        const singularName = singularizeCategoryName(lootBoxCatName);
         return interaction.followUp({
-          content: `❌ This ${lootBoxCatName.toLowerCase()} has neither item drop rates nor ${coinName.toLowerCase()} rewards enabled. Please configure rewards in ${lootBoxCatName} Management before publishing.`,
+          content: `❌ This ${singularName.toLowerCase()} has neither item drop rates nor ${coinName.toLowerCase()} rewards enabled. Please configure rewards in ${lootBoxCatName} Management before publishing.`,
           flags: MessageFlags.Ephemeral
         });
       }
@@ -2916,9 +2917,7 @@ export async function handleShopPostPublish(interaction) {
     if (item.item_type === 'loot_box' || item.loot_box_id) {
       const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
       const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
-      const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-        ? lootBoxCatName.slice(0, -1) 
-        : lootBoxCatName;
+      const singularName = singularizeCategoryName(lootBoxCatName);
       sendLog(
         interaction.guild, 
         'shop', 
@@ -4338,7 +4337,7 @@ export async function renderAdminBrowser(interaction, contextMap) {
     if (isLootBox) {
       const lootBoxes = await getLootBoxes(interaction.guildId);
       const catName = await getLootBoxCategoryName(interaction.guildId);
-      const singularName = (catName.endsWith('s') || catName.endsWith('S')) ? catName.slice(0, -1) : catName;
+      const singularName = singularizeCategoryName(catName);
       const catEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
       if (lootBoxes.length === 0) {
@@ -6655,9 +6654,7 @@ export async function handleShopPostUpdate(interaction) {
     if (item.item_type === 'loot_box' || item.loot_box_id) {
       const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
       const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
-      const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-        ? lootBoxCatName.slice(0, -1) 
-        : lootBoxCatName;
+      const singularName = singularizeCategoryName(lootBoxCatName);
       sendLog(
         interaction.guild, 
         'shop', 
@@ -6759,7 +6756,7 @@ export async function handleLootBoxCreateModalSubmit(interaction) {
     }
 
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const catEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
     let imageUrl = null;
@@ -6843,7 +6840,7 @@ export async function handleLootBoxRenameCatStart(interaction) {
     .setRequired(false)
     .setMaxLength(32);
 
-  if (currentCat && currentCat !== 'Rewards') {
+  if (currentCat && currentCat !== DEFAULT_LOOT_BOX_CATEGORY_NAME) {
     catInput.setValue(currentCat);
   }
 
@@ -6874,7 +6871,7 @@ export async function handleLootBoxRenameCatSubmit(interaction) {
   try {
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
     const rawName = interaction.fields.getTextInputValue('cat_name')?.trim();
-    const newName = (rawName || lootBoxCatName || 'Rewards').slice(0, 32);
+    const newName = (rawName || lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME).slice(0, 32);
     let rawEmoji = (interaction.fields.getTextInputValue('cat_emoji') || '🎁').trim();
     if (!rawEmoji) rawEmoji = '🎁';
 
@@ -7009,7 +7006,7 @@ export async function showLootBoxEditorPanel(interaction, boxId, options = {}) {
   if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   try {
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const box = await getLootBox(boxId, interaction.guildId);
     if (!box) {
       return interaction.editReply({ files: [], attachments: [], content: `❌ ${singularName} not found.`, embeds: [], components: [] });
@@ -7250,7 +7247,7 @@ export async function handleLootBoxImagesSubmit(interaction, boxId) {
     if (!box) return;
 
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) ? lootBoxCatName.slice(0, -1) : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const catEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
     let imageUrl = box.image_url || null;
@@ -7306,9 +7303,7 @@ export async function handleLootBoxToggleFeature(interaction, boxId, featureType
     }
     const box = await getLootBox(boxId, interaction.guildId);
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const isCoins = featureType === 'coins';
     const coinName = await getCurrencyName(interaction.guildId);
     const featureLabel = isCoins ? `${coinName} Reward` : 'Item Prizes & Rarity';
@@ -7463,9 +7458,7 @@ export async function handleLootBoxRarityRatesSubmit(interaction, boxId) {
 
     const box = await getLootBox(boxId, interaction.guildId);
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
 
     sendLog(
       interaction.guild,
@@ -7589,9 +7582,7 @@ export async function handleLootBoxCoinsConfigSubmit(interaction, boxId) {
 
     const box = await getLootBox(boxId, interaction.guildId);
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const config = await getGuildConfig(interaction.guildId);
     const coinEmoji = config?.coin_emoji || DEFAULT_COIN_EMOJI || '🪙';
 
@@ -7666,9 +7657,7 @@ export async function handleLootBoxPrizeCountSubmit(interaction, boxId) {
     const maxPrizes = parseInt(maxPrizesVal, 10);
 
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
 
     if (minPrizes < 1) {
       return interaction.followUp({
@@ -7779,9 +7768,7 @@ export async function handleLootBoxRenameSubmit(interaction, boxId) {
     let openedImageUrl = oldBox?.opened_image_url || null;
 
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const catEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
     // 1. Process Closed Image (Upload or text fallback)
@@ -7847,9 +7834,7 @@ export async function showLootBoxDeleteConfirm(interaction, boxId) {
   if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   try {
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
     const box = await getLootBox(boxId, interaction.guildId);
     if (!box) {
       return interaction.editReply({ files: [], attachments: [], content: `❌ ${singularName} not found.`, embeds: [], components: [] });
@@ -7893,9 +7878,7 @@ export async function handleLootBoxDeleteConfirm(interaction, boxId) {
     const box = await getLootBox(boxId, interaction.guildId);
     const boxName = box?.name || `#${boxId}`;
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
-    const singularName = (lootBoxCatName.endsWith('s') || lootBoxCatName.endsWith('S')) 
-      ? lootBoxCatName.slice(0, -1) 
-      : lootBoxCatName;
+    const singularName = singularizeCategoryName(lootBoxCatName);
 
     await deleteLootBox(boxId, interaction.guildId);
 
