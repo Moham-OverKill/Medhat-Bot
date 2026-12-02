@@ -1,24 +1,27 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
 import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxCategoryName, getLootBoxCategoryEmoji, singularizeCategoryName, pluralizeCategoryName } from '../../economy/lootbox.js';
-import { getCurrencyName, getCurrencyEmoji, pluralizeCurrencyName } from '../../shared.js';
+import { getCurrencyName, getCurrencyEmoji, pluralizeCurrencyName, toInlineLabel } from '../../shared.js';
 
 export function getSettingsHint(pageKey, lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME, lootBoxEmoji = '🎁', coinName = 'Coins', coinEmoji = '🪙') {
   const pluralBox = pluralizeCategoryName(lootBoxName);
   const singularBox = singularizeCategoryName(lootBoxName);
   const pluralCoin = pluralizeCurrencyName(coinName);
+  const inlinePluralBox = toInlineLabel(pluralBox);
+  const inlineSingularBox = toInlineLabel(singularBox);
+  const inlinePluralCoin = toInlineLabel(pluralCoin);
   const boxTag = `**[${lootBoxEmoji} ${pluralBox}]**`;
   const hints = {
     coins: {
       title: `HINT: ${pluralCoin}`,
       description:
-        `Choose how members get ${pluralCoin.toLowerCase()} in your server.\n\n` +
-        `📅 **Daily:** Free ${pluralCoin.toLowerCase()} members can claim every day. Claiming multiple days in a row gives bigger streak bonuses.\n\n` +
-        `🎯 **Quests:** Simple tasks (like chatting or voice) that give ${pluralCoin.toLowerCase()} when finished. Members check tasks with \`/quest\`.\n\n` +
-        `🏷️ **Tag:** Gives daily ${pluralCoin.toLowerCase()} to members who put your server tag on their profile.\n\n` +
-        `🗳️ **Vote:** Gives daily ${pluralCoin.toLowerCase()} to members who vote for Medhat on Top.gg using \`/vote\`.\n\n` +
-        `🖼️ **Appearance:** Change the ${pluralCoin.toLowerCase()} name and emoji for your server.\n\n` +
-        `💸 **Give ${pluralCoin}:** Give free ${pluralCoin.toLowerCase()} to any member right now.\n\n` +
-        `⚠️ **Note:** There is another way for members to earn ${pluralCoin.toLowerCase()}, by setting an MVP role in **[🎭 Roles]** as an hourly king of the hill reward for active members.`
+        `Choose how members get ${inlinePluralCoin} in your server.\n\n` +
+        `📅 **Daily:** Free ${inlinePluralCoin} members can claim every day. Claiming multiple days in a row gives bigger streak bonuses.\n\n` +
+        `🎯 **Quests:** Simple tasks (like chatting or voice) that give ${inlinePluralCoin} when finished. Members check tasks with \`/quest\`.\n\n` +
+        `🏷️ **Tag:** Gives daily ${inlinePluralCoin} to members who put your server tag on their profile.\n\n` +
+        `🗳️ **Vote:** Gives daily ${inlinePluralCoin} to members who vote for Medhat on Top.gg using \`/vote\`.\n\n` +
+        `🖼️ **Appearance:** Change the ${inlinePluralCoin} name and emoji for your server.\n\n` +
+        `💸 **Give ${pluralCoin}:** Give free ${inlinePluralCoin} to any member right now.\n\n` +
+        `⚠️ **Note:** There is another way for members to earn ${inlinePluralCoin}, by setting an MVP role in **[🎭 Roles]** as an hourly king of the hill reward for active members.`
     },
     items: {
       title: 'HINT: Items',
@@ -37,35 +40,35 @@ export function getSettingsHint(pageKey, lootBoxName = DEFAULT_LOOT_BOX_CATEGORY
     chests: {
       title: `HINT: ${pluralBox}`,
       description:
-        `Create ${pluralBox.toLowerCase()} that give random rewards and ${pluralCoin.toLowerCase()} when opened.\n\n` +
+        `Create ${inlinePluralBox} that give random rewards and ${inlinePluralCoin} when opened.\n\n` +
         `⚠️ **Note:** Items must be created in **[🏷️ Items]** first and set to "Tradable"\n` +
         `so they can be won as prizes here.\n\n` +
-        `⚙️ **Config:** Set min and max ${pluralCoin.toLowerCase()} rewards, and drop chances for each item rarity.\n\n` +
-        `🖼️ **Appearance:** Customize what ${pluralBox.toLowerCase()} are called and their emoji.\n` +
+        `⚙️ **Config:** Set min and max ${inlinePluralCoin} rewards, and drop chances for each item rarity.\n\n` +
+        `🖼️ **Appearance:** Customize what ${inlinePluralBox} are called and their emoji.\n` +
         `You can also set custom closed and opened images for each one.\n\n` +
-        `✏️ **Edit:** Select from the menu above to edit or delete any ${pluralBox.toLowerCase()}.\n\n` +
-        `📦 **Opening:** Members open their ${pluralBox.toLowerCase()} in \`/inventory\`\n` +
+        `✏️ **Edit:** Select from the menu above to edit or delete any ${inlinePluralBox}.\n\n` +
+        `📦 **Opening:** Members open their ${inlinePluralBox} in \`/inventory\`\n` +
         `or trade them with \`/trade\`.\n\n` +
-        `✅ **What's Next?:** Go to **[📢 Post]** to sell ${pluralBox.toLowerCase()}\n` +
+        `✅ **What's Next?:** Go to **[📢 Post]** to sell ${inlinePluralBox}\n` +
         `or add them as level rewards in **[⭐ Levels]**.`
     },
     post: {
       title: 'HINT: Post',
       description:
-        `Put items, packs, and ${pluralBox.toLowerCase()} into chat channels so members can buy them.\n\n` +
+        `Put items, packs, and ${inlinePluralBox} into chat channels so members can buy them.\n\n` +
         `⚠️ **Note:** Anything created in **[🏷️ Items]** or ${boxTag} stays in storage until you post it to a channel here, or add them as level rewards in **[⭐ Levels]**.\n\n` +
-        `➕ **New Post:** Pick an item, pack, or ${singularBox.toLowerCase()}, select the channel, configure it, and publish it into chat.\n\n` +
-        `⚙️ **Config:** Set price, stock, restock timer, and per-user limits. You can make free items with timers (like daily free ${pluralBox.toLowerCase()}) or limit purchases per member.\n\n` +
+        `➕ **New Post:** Pick an item, pack, or ${inlineSingularBox}, select the channel, configure it, and publish it into chat.\n\n` +
+        `⚙️ **Config:** Set price, stock, restock timer, and per-user limits. You can make free items with timers (like daily free ${inlinePluralBox}) or limit purchases per member.\n\n` +
         '📝 **Edit Post:** Copy and paste the message link of an already posted item so you can edit its settings later.\n\n' +
         '🛒 **Buying:** Members click the Buy button directly on the post in chat.'
     },
     economy: {
       title: 'HINT: Economy',
       description:
-        `Track and monitor all ${pluralCoin.toLowerCase()} moving across your server.\n\n` +
-        `💰 **Total Wealth:** The total sum of all ${pluralCoin.toLowerCase()} currently held by all members in your server combined.\n\n` +
+        `Track and monitor all ${inlinePluralCoin} moving across your server.\n\n` +
+        `💰 **Total Wealth:** The total sum of all ${inlinePluralCoin} currently held by all members in your server combined.\n\n` +
         `🖨️ **Printed (New ${pluralCoin}):** ${pluralCoin} created and given out from chatting in text channels, spending time in voice, daily claims, quests, and votes.\n\n` +
-        `🔥 **Burned (Spent ${pluralCoin}):** ${pluralCoin} removed from the server when members buy shop items, purchase ${pluralBox.toLowerCase()}, or pay trade taxes.\n\n` +
+        `🔥 **Burned (Spent ${pluralCoin}):** ${pluralCoin} removed from the server when members buy shop items, purchase ${inlinePluralBox}, or pay trade taxes.\n\n` +
         `🏷️ **Prices:** View estimated member income benchmarks based on your server reward settings to help you price shop items fairly.\n\n` +
         '📅 **Time Filters:** Click **Per Day**, **Per Week**, or **Per Month** to see your server economy stats over different time periods.'
     },

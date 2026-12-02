@@ -205,7 +205,7 @@ export async function handleProfileCommand(interaction) {
     }
 
     // 2. Generate Arcane-style Profile Image Buffer
-    const coinName = config?.coin_name || await getCurrencyName(guildId);
+    const coinName = await getCurrencyName(guildId);
     const imageBuffer = await generateProfileCard({
       guildId,
       coinName,

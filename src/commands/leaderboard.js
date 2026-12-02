@@ -8,7 +8,7 @@ import {
 } from 'discord.js';
 import crypto from 'node:crypto';
 import { getPool } from '../storage/postgres.js';
-import { sanitizeError, getUserDisplayName, getUserLogName, COIN_EMOJI, COIN_NAME, getCurrencyName } from '../shared.js';
+import { sanitizeError, getUserDisplayName, getUserLogName, COIN_EMOJI, COIN_NAME, getCurrencyName, toInlineLabel } from '../shared.js';
 import { logger, sendLog, sysWarn, sysError, sysLog, checkLeaderboardPermissions } from '../utils/logger.js';
 import { renderLeaderboardCard, LEADERBOARD_THEMES } from '../graphics/leaderboardCard.js';
 import { normalizeDisplayName } from '../graphics/shared.js';
@@ -504,7 +504,7 @@ export function buildCoinsEmbed(coinsData, nextRefreshTimestamp = null, guildId 
 
     let description;
     if (!coinsData || coinsData.length === 0) {
-        description = `*💸 The vault is empty...*\n*Be the first to earn ${coinName.toLowerCase()} and claim the top spot!*`;
+        description = `*💸 The vault is empty...*\n*Be the first to earn ${toInlineLabel(coinName)} and claim the top spot!*`;
     } else {
         description = buildLeaderboardTable(coinsData, 'balance', '', [], true);
     }
@@ -1627,9 +1627,10 @@ async function handleSetup(interaction) {
     const guildId = interaction.guildId;
 
     try {
+        const coinName = await getCurrencyName(guildId);
         const targetChannels = [
             { chan: dailyChannel, name: 'Daily Activity' },
-            { chan: coinsChannel, name: 'Total Coins' },
+            { chan: coinsChannel, name: `Total ${coinName}` },
             { chan: streakChannel, name: 'Highest Streak' }
         ];
         if (levelChannel) {
@@ -1765,7 +1766,6 @@ async function handleSetup(interaction) {
             `**Action:** Initial setup of all leaderboard channels.`
         );
 
-        const coinName = await getCurrencyName(guildId);
         const descLines = [
             `**Daily Activity:** ${dailyChannel}`,
             `**Total ${coinName}:** ${coinsChannel}`,

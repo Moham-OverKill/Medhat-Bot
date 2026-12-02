@@ -15,7 +15,7 @@ import { getGuildConfig, setGuildConfig } from '../../storage/config.js';
 import { sysLog, sendLog } from '../../utils/logger.js';
 import { getShopCategories } from '../../economy/shop.js';
 import { getLootBoxCategoryName, getLootBoxCategoryEmoji } from '../../economy/lootbox.js';
-import { COIN_EMOJI, parseSelectEmoji, getItemRarityEmoji, sortItemsByRarity, getCurrencyName, isBackDisabled } from '../../shared.js';
+import { COIN_EMOJI, parseSelectEmoji, getItemRarityEmoji, sortItemsByRarity, getCurrencyName, toInlineLabel, isBackDisabled } from '../../shared.js';
 import { handleInteractionError } from '../../utils/errors.js';
 import { validateRoleForAssignment } from './pass-engine.js';
 import { buildPaginatedSelectMenu } from '../../utils/paginator.js';
@@ -1130,7 +1130,7 @@ export async function handlePassComponent(interaction) {
           '• Disable or remove your previous leveling bot from the server.\n' +
           '• Configure your XP settings before importing.\n' +
           '• Do not add levels manually; they are created automatically on import.\n' +
-          `• Customize ${coinName.toLowerCase()}, items, and ${lootBoxCatName.toLowerCase()} for each level after importing.\n` +
+          `• Customize ${toInlineLabel(coinName)}, items, and ${toInlineLabel(lootBoxCatName)} for each level after importing.\n` +
           '• Do not re-run this migration after members start earning XP naturally.\n' +
           '• Members who left the server will lose their levels.\n' +
           '---\n' +
@@ -1362,7 +1362,7 @@ async function renderImportPreview(interaction, guildId, flowKey, page) {
       previewLines.join('\n') + '\n\n' +
       `**Total affected:** ${userAssignments.size} member${userAssignments.size === 1 ? '' : 's'}\n\n` +
       '• XP progress will be set for all mapped members\n' +
-      `• You can configure ${coinName.toLowerCase()}, items, and ${lootBoxCatName.toLowerCase()} for each level before clicking Start`
+      `• You can configure ${toInlineLabel(coinName)}, items, and ${toInlineLabel(lootBoxCatName)} for each level before clicking Start`
     );
 
   const row1 = new ActionRowBuilder().addComponents(
@@ -1691,7 +1691,7 @@ export async function handlePassModal(interaction) {
       );
 
       sysLog('Level Coins Configured', { guild: guildId, user: interaction.user.id, detail: `Level ${level} coins set to ${coins}` });
-      sendLog(interaction.guild, 'audit', 'cyan', `⭐ Level ${coinName} Updated`, `Admin **<@${interaction.user.id}>** set **Level ${level}** ${coinName.toLowerCase()} to **${coins.toLocaleString()}**.`);
+      sendLog(interaction.guild, 'audit', 'cyan', `⭐ Level ${coinName} Updated`, `Admin **<@${interaction.user.id}>** set **Level ${level}** ${toInlineLabel(coinName)} to **${coins.toLocaleString()}**.`);
 
       const payload = await getPassDashboardPayload(guildId, page, level);
       await interaction.editReply({ files: [], content: '', ...payload });

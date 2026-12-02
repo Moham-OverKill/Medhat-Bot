@@ -12,7 +12,7 @@ import {
   TextInputBuilder,
   TextInputStyle
 } from 'discord.js';
-import { isValidSnowflake, sanitizeError, getUserDisplayName, getUserLogName, COIN_EMOJI, hasAnyDangerousPermission, getCurrencyName, formatCurrencyUnit } from '../shared.js';
+import { isValidSnowflake, sanitizeError, getUserDisplayName, getUserLogName, COIN_EMOJI, hasAnyDangerousPermission, getCurrencyName, formatCurrencyUnit, toInlineLabel } from '../shared.js';
 import { getGuildConfig, setGuildConfig } from '../storage/config.js';
 import { cancelMvpTimer, scheduleMvpTimer } from '../mvp/award.js';
 import { getNextCairoHourTimestamp } from '../utils/time.js';
@@ -237,7 +237,7 @@ export async function showSetupPanel(interaction, config) {
       { name: '⏳ Next Award', value: nextCheckText, inline: true },
       { name: '\u200B', value: '\u200B', inline: true },
       { name: '👤 Role', value: roleMention, inline: true },
-      { name: `${COIN_EMOJI.forGuild(guildId)} Reward`, value: `**${rewardAmount.toLocaleString()}** ${formatCurrencyUnit(rewardAmount, coinName).toLowerCase()}/hr`, inline: true },
+      { name: `${COIN_EMOJI.forGuild(guildId)} Reward`, value: `**${rewardAmount.toLocaleString()}** ${toInlineLabel(formatCurrencyUnit(rewardAmount, coinName))}/hr`, inline: true },
       { name: '\u200B', value: '\u200B', inline: true }
     );
 

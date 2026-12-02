@@ -8,7 +8,7 @@ import {
     MessageFlags
 } from 'discord.js';
 import { getGuildConfig, setGuildConfig } from '../../storage/config.js';
-import { isValidSnowflake, COIN_EMOJI, hasAnyDangerousPermission, isBackDisabled } from '../../shared.js';
+import { isValidSnowflake, COIN_EMOJI, getCurrencyName, toInlineLabel, hasAnyDangerousPermission, isBackDisabled } from '../../shared.js';
 import { sendLog, sysError } from '../../utils/logger.js';
 import { handleInteractionError, diagnoseRolePermissions } from '../../utils/errors.js';
 
@@ -226,6 +226,7 @@ export async function showSelfRolesDashboard(interaction) {
  */
 export async function showRoleRewardsMenu(interaction) {
     const config = await getGuildConfig(interaction.guildId) || {};
+    const coinName = await getCurrencyName(interaction.guildId);
 
     // Status helpers
     const mvpStatus     = config.enabled          ? '🟢' : '🔴';
@@ -237,7 +238,7 @@ export async function showRoleRewardsMenu(interaction) {
         .setDescription(
             `Configure automated roles awarded to top members each hour.\n\n` +
             `${mvpStatus} **MVP** — Daily activity champions\n` +
-            `${richestStatus} **Richest** — Top coin holders\n` +
+            `${richestStatus} **Richest** — Top ${toInlineLabel(coinName)} holders\n` +
             `${streakStatus} **Streaks** — Longest daily streaks`
         )
         .setColor(0x5865F2);

@@ -24,7 +24,7 @@ import { buildNotificationsPayload } from './notifications.js';
 import { getUserNotificationSettings } from '../storage/notifications.js';
 import { handleInventoryButton, getCoinThumbnailUrl } from './bank.js';
 import { isMemberBooster } from './colors.js';
-import { COIN_EMOJI, COIN_NAME, getCurrencyName, getCurrencyEmoji, safeSetButtonEmoji, parseSelectEmoji, getUserDisplayName, getUserLogName, isBackDisabled } from '../shared.js';
+import { COIN_EMOJI, COIN_NAME, getCurrencyName, getCurrencyEmoji, toInlineLabel, safeSetButtonEmoji, parseSelectEmoji, getUserDisplayName, getUserLogName, isBackDisabled } from '../shared.js';
 import { sendLog, sysLog, sysError, checkChannelPermissions } from '../utils/logger.js';
 import { DEFAULT_LOOT_BOX_CATEGORY_NAME } from '../economy/lootbox.js';
 import { handleInteractionError } from '../utils/errors.js';
@@ -77,7 +77,7 @@ export const SHORTCUT_REGISTRY = {
     name: 'Claim Daily',
     label: 'CLAIM DAILY',
     get description() {
-      const name = COIN_NAME.toString().toLowerCase();
+      const name = toInlineLabel(COIN_NAME.toString());
       return `Claim daily ${name} and streak bonuses`;
     },
     emoji: '💰',
@@ -2393,7 +2393,7 @@ export async function showInterfaceSlotAssign(interaction, slotIndex) {
     ...Object.values(SHORTCUT_REGISTRY).map(item => ({
       label: item.name,
       value: item.id,
-      description: item.id === 'daily' ? `Claim daily ${coinName.toLowerCase()} and streak bonuses` : item.description,
+      description: item.id === 'daily' ? `Claim daily ${toInlineLabel(coinName)} and streak bonuses` : item.description,
       emoji: item.emoji,
       default: item.id === currentId
     })),

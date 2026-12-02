@@ -275,6 +275,11 @@ describe('Modal Placeholder and Auto-Fill Invariants Suite', () => {
     });
 
     it('should default to "Boxes" and "🎁" on empty submission', async () => {
+      configCache.set(guildId, {
+        loot_box_category_name: 'Gifts',
+        loot_box_category_emoji: '💎'
+      });
+
       const interaction = createMockInteraction(`shop_lb_rename_cat_modal_${Date.now()}`, {
         isModalSubmit: () => true,
         fields: { getTextInputValue: () => '' }

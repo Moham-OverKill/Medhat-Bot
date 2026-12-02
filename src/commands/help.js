@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { handleInteractionError } from '../utils/errors.js';
 import { getGuildConfig } from '../storage/config.js';
-import { COIN_NAME } from '../shared.js';
+import { COIN_NAME, toInlineLabel } from '../shared.js';
 import { DEFAULT_LOOT_BOX_CATEGORY_NAME, getLootBoxCategoryName } from '../economy/lootbox.js';
 
 export const helpCommand = new SlashCommandBuilder()
@@ -26,11 +26,11 @@ export async function handleHelpCommand(interaction) {
     const guildId = interaction.guildId;
     const config = guildId ? await getGuildConfig(guildId) : null;
     const botName = config?.bot_name || interaction.client.user?.username || 'Medhat';
-    let lootBoxCatName = DEFAULT_LOOT_BOX_CATEGORY_NAME.toLowerCase();
+    let lootBoxCatName = toInlineLabel(DEFAULT_LOOT_BOX_CATEGORY_NAME);
     if (guildId) {
       try {
         const { getLootBoxCategoryName } = await import('../economy/lootbox.js');
-        lootBoxCatName = (await getLootBoxCategoryName(guildId)).toLowerCase();
+        lootBoxCatName = toInlineLabel(await getLootBoxCategoryName(guildId));
       } catch {}
     }
 
@@ -44,10 +44,10 @@ export async function handleHelpCommand(interaction) {
         { name: '🏦 `/bank`', value: 'Access personal balance and transaction history', inline: false },
         { name: '🎒 `/inventory`', value: 'View, equip, and manage your items', inline: false },
         { name: '📦 `/items`', value: `Browse server items and available ${lootBoxCatName}`, inline: false },
-        { name: '🤝 `/trade`', value: `Trade ${coinName.toLowerCase()} and items with other server members`, inline: false },
+        { name: '🤝 `/trade`', value: `Trade ${toInlineLabel(coinName)} and items with other server members`, inline: false },
         { name: '👤 `/profile`', value: 'View user profile, card, rank, and stats', inline: false },
         { name: '🔔 `/notifications`', value: 'Configure DM notifications for this server', inline: false },
-        { name: '🗳️ `/vote`', value: `Vote for the bot to earn ${coinName.toLowerCase()}`, inline: false },
+        { name: '🗳️ `/vote`', value: `Vote for the bot to earn ${toInlineLabel(coinName)}`, inline: false },
         { name: '⚙️ `/settings`', value: 'Administrative server configuration (Admin only)', inline: false }
       );
 

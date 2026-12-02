@@ -125,6 +125,33 @@ export function toDisplayLabel(term) {
   }).join(' ');
 }
 
+/**
+ * Lowercase ordinary English words for mid-sentence prose while preserving
+ * uppercase gaming acronyms (XP, GP), camelCase branding (iGold), and initialisms (V-Bucks).
+ */
+export function toInlineLabel(term) {
+  if (!term || typeof term !== 'string') return '';
+  const tokens = term.trim().replace(/\s+/g, ' ').split(' ');
+  return tokens.map((token) => {
+    if (!token) return token;
+    if (INVARIANT_UPPERCASE_ACRONYMS.has(token.toUpperCase())) {
+      return token.toUpperCase();
+    }
+    if (/^[a-z][A-Z]/.test(token)) {
+      return token;
+    }
+    if (token.includes('-')) {
+      const parts = token.split('-');
+      const hasBrandedPrefix = parts.length > 1 && parts[0].length <= 2 && /^[A-Z]+$/.test(parts[0]) && /^[A-Z]/.test(parts[1] || '');
+      if (hasBrandedPrefix) {
+        return parts.map((p, idx) => (idx === 0 ? p.toUpperCase() : toDisplayLabel(p))).join('-');
+      }
+      return parts.map(p => (INVARIANT_UPPERCASE_ACRONYMS.has(p.toUpperCase()) ? p.toUpperCase() : (/^[a-z][A-Z]/.test(p) ? p : p.toLowerCase()))).join('-');
+    }
+    return token.toLowerCase();
+  }).join(' ');
+}
+
 function matchWordCase(template, target) {
   if (!template || !target) return target;
   if (template.length > 1 && template === template.toUpperCase() && /[A-Z]/.test(template)) {
@@ -297,19 +324,26 @@ export function validateCustomDisplayName(raw, { maxLength = 20, label = 'Name' 
     return {
       valid: false,
       cleaned: raw.trim(),
-      error: `❌ **Invalid ${label}**: Mentions, formatting symbols, and special tags are not allowed in the ${label.toLowerCase()}.`
+      error: `❌ **Invalid ${label}**: Mentions, formatting symbols, and special tags are not allowed in the ${label.toLowerCase()}.`,
+      reason: 'Avoid @mentions, formatting symbols, and line breaks.'
     };
   }
   const cleaned = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
   if (!cleaned) {
-    return { valid: false, cleaned: '', error: `❌ **Invalid ${label}**: ${label} cannot be empty.` };
+    return {
+      valid: false,
+      cleaned: '',
+      error: `❌ **Invalid ${label}**: ${label} cannot be empty.`,
+      reason: 'Enter a name before saving.'
+    };
   }
 
   if (/@(everyone|here)|[<>*_`~|\\]/i.test(cleaned)) {
     return {
       valid: false,
       cleaned,
-      error: `❌ **Invalid ${label}**: Mentions, formatting symbols, and special tags are not allowed in the ${label.toLowerCase()}.`
+      error: `❌ **Invalid ${label}**: Mentions, formatting symbols, and special tags are not allowed in the ${label.toLowerCase()}.`,
+      reason: 'Avoid @mentions and formatting symbols in the name.'
     };
   }
 
@@ -317,7 +351,8 @@ export function validateCustomDisplayName(raw, { maxLength = 20, label = 'Name' 
     return {
       valid: false,
       cleaned,
-      error: `❌ **Invalid ${label}**: Must be at least 2 characters long.`
+      error: `❌ **Invalid ${label}**: Must be at least 2 characters long.`,
+      reason: 'Name must be at least 2 characters.'
     };
   }
 
@@ -325,7 +360,8 @@ export function validateCustomDisplayName(raw, { maxLength = 20, label = 'Name' 
     return {
       valid: false,
       cleaned,
-      error: `❌ **Invalid ${label}**: Cannot be longer than ${maxLength} characters (received ${cleaned.length}).`
+      error: `❌ **Invalid ${label}**: Cannot be longer than ${maxLength} characters (received ${cleaned.length}).`,
+      reason: `Name max length is ${maxLength} characters (got ${cleaned.length}).`
     };
   }
 
@@ -335,7 +371,8 @@ export function validateCustomDisplayName(raw, { maxLength = 20, label = 'Name' 
     return {
       valid: false,
       cleaned,
-      error: `❌ **Invalid ${label}**: Please enter a word using letters (put icons/symbols in the Emoji field instead).`
+      error: `❌ **Invalid ${label}**: Please enter a word using letters (put icons/symbols in the Emoji field instead).`,
+      reason: 'Use letters for the name — put icons in Emoji.'
     };
   }
 

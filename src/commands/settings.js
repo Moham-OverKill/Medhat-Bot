@@ -42,8 +42,10 @@ import { handleSettingsHint } from './settings/hints.js';
 import { handleOrganizeComponent, handleOrganizeSettings } from './settings/organize.js';
 import { handleQuestsComponent } from './quests-dashboard.js';
 import { handleInteractionError } from '../utils/errors.js';
-import { validateCustomDisplayName } from '../utils/inflection.js';
-import { COIN_EMOJI, COIN_NAME, getCurrencyName, formatCurrencyUnit, getUserLogName, resolveComponentEmoji, formatCurrentImageDescription, isBackDisabled } from '../shared.js';
+import { toDisplayLabel, validateCustomDisplayName } from '../utils/inflection.js';
+import { buildAppearanceFeedbackEmbed } from '../utils/appearance-feedback.js';
+import { publishOrUpdateAdminHub, publishOrUpdateHub } from './interface.js';
+import { COIN_EMOJI, COIN_NAME, DEFAULT_COIN_NAME, DEFAULT_COIN_EMOJI, getCurrencyName, formatCurrencyUnit, toInlineLabel, getUserLogName, resolveComponentEmoji, formatCurrentImageDescription, isBackDisabled } from '../shared.js';
 
 // /settings command - unified control panel
 export const settingsCommand = new SlashCommandBuilder()
@@ -589,7 +591,7 @@ export async function handleSettingsComponent(interaction) {
             sendLog(interaction.guild, 'audit', 'cyan', '⚙️ Vote Reward Config Changed',
                 `**Admin:** \`${logName}\`\n` +
                 `**Setting:** ${coinName} Per Vote\n` +
-                `**New Value:** \`${amount.toLocaleString()}\` ${formatCurrencyUnit(amount, coinName).toLowerCase()}`
+                `**New Value:** \`${amount.toLocaleString()}\` ${toInlineLabel(formatCurrencyUnit(amount, coinName))}`
             );
 
             await showCoinsSubMenu(interaction);
@@ -612,8 +614,8 @@ export async function handleSettingsComponent(interaction) {
             const coinName = await getCurrencyName(guildId);
             sendLog(interaction.guild, 'audit', 'cyan', '⚙️ Tag Reward Config Changed',
                 `**Admin:** \`${logName}\`\n` +
-                `**Setting:** ${coinName} per day\n` +
-                `**New Value:** \`${amount.toLocaleString()}\` ${formatCurrencyUnit(amount, coinName).toLowerCase()}`
+                `**Setting:** ${coinName} Per Day\n` +
+                `**New Value:** \`${amount.toLocaleString()}\` ${toInlineLabel(formatCurrencyUnit(amount, coinName))}`
             );
 
             await showCoinsSubMenu(interaction);
@@ -644,16 +646,41 @@ export async function handleSettingsComponent(interaction) {
 
             let newAvatar = config.bot_avatar || null;
             let avatarUpdated = false;
+            let avatarStatus = 'Unchanged';
+            let avatarReason = null;
+
+            const formatAvatarError = (err) => {
+                const msg = String(err?.message || '');
+                if (msg.includes('AVATAR_RATE_LIMIT') || msg.toLowerCase().includes('too fast') || err?.code === 50035 || err?.status === 429) {
+                    return 'Changed too often. Try again in a few minutes.';
+                }
+                if (err?.code === 50013 || msg.toLowerCase().includes('permission')) {
+                    return 'Missing server permission to update bot profile.';
+                }
+                if (msg.includes('HTTP download') || msg.includes('Failed to download') || msg.includes('uploadHostAsset')) {
+                    return 'Could not load that image. Try uploading it again.';
+                }
+                if (msg.includes('10MB') || msg.toLowerCase().includes('too large')) {
+                    return 'Image must be under 10 MB.';
+                }
+                return 'Could not update server avatar.';
+            };
 
             const avatarFiles = interaction.fields.getUploadedFiles?.('bot_avatar_file');
             const avatarFile = avatarFiles?.first?.() || (Array.isArray(avatarFiles) ? avatarFiles[0] : null);
             if (avatarFile) {
-                const uploadRes = await uploadHostAsset(interaction.client, 'avatars', interaction.guild, avatarFile, {
-                    filename: avatarFile.name,
-                    label: `Server Bot Avatar: **${interaction.guild.name}**`
-                });
-                newAvatar = uploadRes.url;
-                avatarUpdated = true;
+                try {
+                    const uploadRes = await uploadHostAsset(interaction.client, 'avatars', interaction.guild, avatarFile, {
+                        filename: avatarFile.name,
+                        label: `Server Bot Avatar: **${interaction.guild.name}**`
+                    });
+                    newAvatar = uploadRes.url;
+                    avatarUpdated = true;
+                } catch (uploadErr) {
+                    sysError('Failed to upload bot avatar asset', uploadErr);
+                    avatarStatus = 'Failed ❌';
+                    avatarReason = 'Could not load that image. Try uploading it again.';
+                }
             } else {
                 let rawAvatar = null;
                 try { rawAvatar = interaction.fields.getTextInputValue('bot_avatar')?.trim(); } catch (_) {}
@@ -675,17 +702,18 @@ export async function handleSettingsComponent(interaction) {
             let nicknameStatus = nickChanged ? (newNickname === null ? 'Default ⏪' : 'Updated ✅') : 'Unchanged';
             let nicknameReason = null;
 
-            let avatarStatus = avatarUpdated ? (newAvatar === null ? 'Default ⏪' : 'Updated ✅') : 'Unchanged';
-            let avatarReason = null;
+            if (avatarStatus !== 'Failed ❌') {
+                avatarStatus = avatarUpdated ? (newAvatar === null ? 'Default ⏪' : 'Updated ✅') : 'Unchanged';
+            }
 
             if (nickChanged && newNickname !== null && newNickname.length > 32) {
                 nicknameStatus = 'Failed ❌';
-                nicknameReason = 'Nickname cannot be longer than 32 letters.';
+                nicknameReason = 'Max 32 characters allowed.';
             }
 
             // Prepare avatar data URI if avatar was updated and not clearing
             let avatarDataUri = null;
-            if (avatarUpdated && newAvatar !== null) {
+            if (avatarUpdated && avatarStatus !== 'Failed ❌' && newAvatar !== null) {
                 try {
                     if (newAvatar.startsWith('data:image/')) {
                         avatarDataUri = newAvatar;
@@ -717,27 +745,10 @@ export async function handleSettingsComponent(interaction) {
                     }
                 } catch (err) {
                     avatarStatus = 'Failed ❌';
-                    avatarReason = err.message || 'Could not process uploaded image.';
+                    avatarReason = formatAvatarError(err);
                     sysError('Failed to prepare avatar data URI', err);
                 }
             }
-
-            const formatAvatarError = (err) => {
-                const msg = String(err?.message || '');
-                if (msg.includes('AVATAR_RATE_LIMIT') || msg.toLowerCase().includes('too fast') || err?.code === 50035 || err?.status === 429) {
-                    return 'Discord rate limit: avatars can only be changed a limited number of times. Please try again in a few minutes.';
-                }
-                if (err?.code === 50013 || msg.includes('permission')) {
-                    return 'Bot is missing permission to edit its profile in this server.';
-                }
-                if (msg.includes('HTTP download') || msg.includes('Failed to download')) {
-                    return 'Could not download the uploaded image asset.';
-                }
-                if (msg.includes('10MB') || msg.includes('too large')) {
-                    return 'Image file is too large (must be under 10MB).';
-                }
-                return err?.message || 'Could not update server avatar.';
-            };
 
             if (botMember) {
                 const editPayload = {};
@@ -765,7 +776,7 @@ export async function handleSettingsComponent(interaction) {
                         // If combined request failed with 50013 and both nick and avatar were sent, retry avatar in isolation
                         if (executeNick && executeAvatar && (err.code === 50013 || String(err.message).toLowerCase().includes('permission'))) {
                             nicknameStatus = 'Failed ❌';
-                            nicknameReason = 'Bot is missing permission to change its nickname.';
+                            nicknameReason = 'Missing server permission to update nickname.';
                             try {
                                 await interaction.guild.members.editMe({ avatar: editPayload.avatar });
                             } catch (avatarErr) {
@@ -777,8 +788,8 @@ export async function handleSettingsComponent(interaction) {
                             if (executeNick) {
                                 nicknameStatus = 'Failed ❌';
                                 nicknameReason = (err.code === 50013 || String(err.message).toLowerCase().includes('permission'))
-                                    ? 'Bot is missing permission to change its nickname.'
-                                    : 'Could not update nickname.';
+                                    ? 'Missing server permission to update nickname.'
+                                    : 'Could not update nickname right now. Please try again.';
                             }
                             if (executeAvatar) {
                                 avatarStatus = 'Failed ❌';
@@ -788,13 +799,13 @@ export async function handleSettingsComponent(interaction) {
                     }
                 }
             } else {
-                if (nickChanged) {
+                if (nickChanged && nicknameStatus !== 'Failed ❌') {
                     nicknameStatus = 'Failed ❌';
-                    nicknameReason = 'Could not find bot member in server.';
+                    nicknameReason = 'Could not update nickname right now. Please try again.';
                 }
-                if (avatarUpdated) {
+                if (avatarUpdated && avatarStatus !== 'Failed ❌') {
                     avatarStatus = 'Failed ❌';
-                    avatarReason = 'Could not find bot member in server.';
+                    avatarReason = 'Could not update server avatar.';
                 }
             }
 
@@ -818,12 +829,10 @@ export async function handleSettingsComponent(interaction) {
                 });
             }
 
-            // Helper to format each field with clean line separation
-            const formatField = (name, status, reason) => {
+            // Helper to format each field for audit logs
+            const formatAuditField = (name, status, reason) => {
                 if (status === 'Unchanged') return `${name}: Unchanged`;
-                if (reason) {
-                    return `${name}: ${status}\n↳ *${reason}*`;
-                }
+                if (reason) return `${name}: ${status}\n↳ *${reason}*`;
                 return `${name}: ${status}`;
             };
 
@@ -832,72 +841,126 @@ export async function handleSettingsComponent(interaction) {
             if (nicknameStatus !== 'Unchanged' || avatarStatus !== 'Unchanged') {
                 sendLog(interaction.guild, 'audit', 'cyan', 'Bot Customized',
                     `**Admin:** \`${logName}\`\n\n` +
-                    formatField('**Nickname**', nicknameStatus, nicknameReason) + '\n\n' +
-                    formatField('**Avatar**', avatarStatus, avatarReason)
+                    formatAuditField('**Nickname**', nicknameStatus, nicknameReason) + '\n\n' +
+                    formatAuditField('**Avatar**', avatarStatus, avatarReason)
                 );
             }
 
-            // --- 6. Send Response ---
-            const responseLines = [];
-            if (nicknameStatus !== 'Unchanged') {
-                responseLines.push(formatField('Nickname', nicknameStatus, nicknameReason));
-            }
-            if (avatarStatus !== 'Unchanged') {
-                responseLines.push(formatField('Avatar', avatarStatus, avatarReason));
-            }
-            if (responseLines.length === 0) {
-                responseLines.push('No customization changes were made.');
+            // --- 6. Send Concise Embed Feedback ---
+            const feedbackLines = [];
+            if (nicknameStatus === 'Updated ✅') {
+                feedbackLines.push(`• **Nickname:** Updated to **${newNickname}**`);
+            } else if (nicknameStatus === 'Default ⏪') {
+                feedbackLines.push('• **Nickname:** Reset to default');
+            } else if (nicknameStatus === 'Failed ❌') {
+                feedbackLines.push(`• **Nickname:** Failed — ${nicknameReason}`);
             }
 
-            const responseContent = responseLines.join('\n\n');
+            if (avatarStatus === 'Updated ✅') {
+                feedbackLines.push('• **Avatar:** Updated');
+            } else if (avatarStatus === 'Default ⏪') {
+                feedbackLines.push('• **Avatar:** Reset to default');
+            } else if (avatarStatus === 'Failed ❌') {
+                feedbackLines.push(`• **Avatar:** Failed — ${avatarReason}`);
+            }
+
+            const hasSuccess = nicknameStatus.startsWith('Updated') || nicknameStatus.startsWith('Default') ||
+                               avatarStatus.startsWith('Updated') || avatarStatus.startsWith('Default');
+            const hasFailure = nicknameStatus.startsWith('Failed') || avatarStatus.startsWith('Failed');
+
+            const feedbackEmbed = feedbackLines.length === 0
+                ? buildAppearanceFeedbackEmbed({
+                    status: 'unchanged',
+                    description: 'Nickname and avatar are already up to date.'
+                })
+                : buildAppearanceFeedbackEmbed({
+                    status: (hasSuccess && hasFailure) ? 'partial' : (hasFailure ? 'error' : 'success'),
+                    lines: feedbackLines
+                });
 
             if (shouldResetSettings && interaction.deferred) {
                 await showMainMenu(interaction).catch(err => {
                     sysError('Failed to reset main menu after modal submit', err);
                 });
-                await interaction.followUp({ content: responseContent, flags: MessageFlags.Ephemeral });
+                await interaction.followUp({ embeds: [feedbackEmbed], flags: MessageFlags.Ephemeral });
             } else if (interaction.deferred) {
-                await interaction.editReply({ content: responseContent });
+                await interaction.editReply({ embeds: [feedbackEmbed] });
             } else {
-                await interaction.reply({ content: responseContent, flags: MessageFlags.Ephemeral });
+                await interaction.reply({ embeds: [feedbackEmbed], flags: MessageFlags.Ephemeral });
             }
             return;
         }
 
         if (customId.startsWith('settings_coins_customize_modal')) {
+            const isFromMsg = typeof interaction.isFromMessage === 'function' ? interaction.isFromMessage() : Boolean(interaction.message);
+            let usedDeferUpdate = false;
+
             if (!interaction.deferred && !interaction.replied) {
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+                if (isFromMsg) {
+                    try {
+                        await interaction.deferUpdate();
+                        usedDeferUpdate = true;
+                    } catch (_) {
+                        await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+                    }
+                } else {
+                    await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+                }
+            } else if (interaction.deferred && isFromMsg && interaction.message) {
+                usedDeferUpdate = true;
             }
+
+            const respondFeedback = async (embed) => {
+                if (usedDeferUpdate) {
+                    return interaction.followUp({ embeds: [embed], flags: MessageFlags.Ephemeral });
+                }
+                if (interaction.deferred || interaction.replied) {
+                    if (typeof interaction.editReply === 'function') {
+                        return interaction.editReply({ embeds: [embed] });
+                    }
+                    return interaction.followUp({ embeds: [embed], flags: MessageFlags.Ephemeral });
+                }
+                return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+            };
 
             const guildId = interaction.guildId;
             const config = await getGuildConfig(guildId) || {};
+            const prevName = (config.coin_name && String(config.coin_name).trim()) || DEFAULT_COIN_NAME;
+            const prevEmoji = (config.coin_emoji && String(config.coin_emoji).trim()) || null;
 
             const coinName = interaction.fields.getTextInputValue('coin_name');
             const coinEmoji = interaction.fields.getTextInputValue('coin_emoji');
 
             // --- 1. Coin Name Status & Parsing ---
-            let nameStatus = 'Default ⏪';
+            let nameStatus = 'Unchanged';
             let nameReason = null;
-            let newCoinName = null;
+            let newCoinName = prevName;
 
             if (coinName && coinName.trim()) {
                 const validation = validateCustomDisplayName(coinName, { maxLength: 20, label: 'Currency name' });
                 if (!validation.valid) {
                     nameStatus = 'Failed ❌';
-                    nameReason = validation.error.replace(/^❌\s*\*\*Invalid [^*]+\*\*:\s*/i, '');
+                    nameReason = validation.reason || 'Please enter a valid name.';
                 } else {
-                    newCoinName = validation.cleaned;
-                    nameStatus = validation.cleaned.toLowerCase() === 'coins' ? 'Default ⏪' : 'Updated ✅';
+                    const normalizedInput = toDisplayLabel(validation.cleaned);
+                    newCoinName = normalizedInput.toLowerCase() === 'coins' ? DEFAULT_COIN_NAME : normalizedInput;
+                    if (newCoinName === prevName) {
+                        nameStatus = 'Unchanged';
+                    } else if (newCoinName === DEFAULT_COIN_NAME) {
+                        nameStatus = 'Default ⏪';
+                    } else {
+                        nameStatus = 'Updated ✅';
+                    }
                 }
             } else {
-                newCoinName = 'Coins';
-                nameStatus = 'Default ⏪';
+                newCoinName = DEFAULT_COIN_NAME;
+                nameStatus = prevName === DEFAULT_COIN_NAME ? 'Unchanged' : 'Default ⏪';
             }
 
             // --- 2. Coin Emoji Status & Parsing ---
-            let emojiStatus = 'Default ⏪';
+            let emojiStatus = 'Unchanged';
             let emojiReason = null;
-            let formattedEmoji = null;
+            let formattedEmoji = prevEmoji;
 
             if (coinEmoji && coinEmoji.trim()) {
                 const input = coinEmoji.trim();
@@ -920,25 +983,23 @@ export async function handleSettingsComponent(interaction) {
                             formattedEmoji = `<${isAnimated ? 'a' : ''}:${name}:${id}>`;
                         }
                     }
-                    emojiStatus = 'Updated ✅';
+                    emojiStatus = formattedEmoji === prevEmoji ? 'Unchanged' : 'Updated ✅';
                 }
                 // Case B: Pure Snowflake ID: 17-20 digits
                 else if (/^\d{17,20}$/.test(input)) {
                     const found = interaction.guild?.emojis.cache.get(input) || interaction.client?.emojis.cache.get(input);
                     if (found) {
                         formattedEmoji = `<${found.animated ? 'a' : ''}:${found.name}:${found.id}>`;
-                        emojiStatus = 'Updated ✅';
                     } else {
                         const fetched = await interaction.guild?.emojis.fetch(input).catch(() => null) ||
                                         await interaction.client?.emojis.fetch(input).catch(() => null);
                         if (fetched) {
                             formattedEmoji = `<${fetched.animated ? 'a' : ''}:${fetched.name}:${fetched.id}>`;
-                            emojiStatus = 'Updated ✅';
                         } else {
                             formattedEmoji = `<:coin:${input}>`;
-                            emojiStatus = 'Updated ✅';
                         }
                     }
+                    emojiStatus = formattedEmoji === prevEmoji ? 'Unchanged' : 'Updated ✅';
                 }
                 // Case C: Emoji Name: e.g. :coin: or coin
                 else if (/^:?[a-zA-Z0-9_]+:?$/.test(input) && !/^(\p{Extended_Pictographic}|\p{Emoji_Presentation})/u.test(input)) {
@@ -947,33 +1008,42 @@ export async function handleSettingsComponent(interaction) {
                                   interaction.client?.emojis.cache.find(e => e.name.toLowerCase() === cleanName);
                     if (found) {
                         formattedEmoji = `<${found.animated ? 'a' : ''}:${found.name}:${found.id}>`;
-                        emojiStatus = 'Updated ✅';
+                        emojiStatus = formattedEmoji === prevEmoji ? 'Unchanged' : 'Updated ✅';
                     } else {
                         emojiStatus = 'Failed ❌';
-                        emojiReason = `Could not find emoji ":${cleanName}:" in this server.`;
+                        emojiReason = `Could not find \`:${cleanName}:\` in this server. Use a server emoji or Unicode emoji.`;
                     }
                 }
                 // Case D: Standard Unicode Emoji (e.g. 🪙, 💰, 💎, 🔥)
                 else {
                     const emojiRegex = /^(\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji}\uFE0F|\u200D|\p{Emoji_Modifier})+$/u;
                     if (emojiRegex.test(input) && input.length <= 16) {
-                        formattedEmoji = input;
-                        emojiStatus = input === '🪙' ? 'Default ⏪' : 'Updated ✅';
+                        if (input === DEFAULT_COIN_EMOJI) {
+                            formattedEmoji = null;
+                            emojiStatus = (prevEmoji === null || prevEmoji === DEFAULT_COIN_EMOJI) ? 'Unchanged' : 'Default ⏪';
+                        } else {
+                            formattedEmoji = input;
+                            emojiStatus = formattedEmoji === prevEmoji ? 'Unchanged' : 'Updated ✅';
+                        }
                     } else {
                         emojiStatus = 'Failed ❌';
-                        emojiReason = 'Could not recognize that emoji.';
+                        emojiReason = 'Enter a valid Discord custom emoji or standard emoji.';
                     }
                 }
             } else {
                 formattedEmoji = null;
-                emojiStatus = 'Default ⏪';
+                emojiStatus = (prevEmoji === null || prevEmoji === DEFAULT_COIN_EMOJI) ? 'Unchanged' : 'Default ⏪';
             }
 
             // --- 3. Save to Database ---
+            const nameChanged = nameStatus.startsWith('Updated ✅') || nameStatus.startsWith('Default ⏪');
+            const emojiChanged = emojiStatus.startsWith('Updated ✅') || emojiStatus.startsWith('Default ⏪');
+            const hasChangesToSave = nameChanged || emojiChanged;
+
             if (nameStatus.startsWith('Updated ✅')) {
                 config.coin_name = newCoinName;
             } else if (nameStatus.startsWith('Default ⏪')) {
-                config.coin_name = 'Coins';
+                config.coin_name = DEFAULT_COIN_NAME;
             }
 
             if (emojiStatus.startsWith('Updated ✅')) {
@@ -982,33 +1052,81 @@ export async function handleSettingsComponent(interaction) {
                 config.coin_emoji = null;
             }
 
-            await setGuildConfig(guildId, config).catch((err) => {
-                sysError('Failed to save coins customization config', err);
-            });
-
-            const formatField = (name, status, reason) => {
-                if (reason) {
-                    return `${name}: ${status}\n↳ *${reason}*`;
+            if (hasChangesToSave) {
+                try {
+                    await setGuildConfig(guildId, config);
+                } catch (err) {
+                    sysError('Failed to save coins customization config', err);
+                    const errorEmbed = buildAppearanceFeedbackEmbed({
+                        status: 'error',
+                        description: 'Could not save changes right now. Please try again.'
+                    });
+                    await respondFeedback(errorEmbed);
+                    return;
                 }
-                return `${name}: ${status}`;
-            };
+            }
+
+            const finalCoinName = await getCurrencyName(guildId);
+            const displayEmoji = config.coin_emoji || DEFAULT_COIN_EMOJI;
 
             // --- 4. Audit Logging ---
-            const logName = getUserLogName(interaction);
-            const finalCoinName = config.coin_name || 'Coins';
-            sendLog(interaction.guild, 'audit', 'cyan', `${finalCoinName} Customized`,
-                `**Admin:** \`${logName}\`\n\n` +
-                formatField(`**${finalCoinName} Name**`, nameStatus, nameReason) + '\n\n' +
-                formatField(`**${finalCoinName} Emoji**`, emojiStatus, emojiReason)
-            );
+            if (hasChangesToSave || nameStatus.startsWith('Failed') || emojiStatus.startsWith('Failed')) {
+                const formatAuditField = (name, status, reason) => {
+                    if (status === 'Unchanged') return `${name}: Unchanged`;
+                    if (reason) return `${name}: ${status}\n↳ *${reason}*`;
+                    return `${name}: ${status}`;
+                };
+                const logName = getUserLogName(interaction);
+                sendLog(interaction.guild, 'audit', 'cyan', `${finalCoinName} Customized`,
+                    `**Admin:** \`${logName}\`\n\n` +
+                    formatAuditField(`**${finalCoinName} Name**`, nameStatus, nameReason) + '\n\n' +
+                    formatAuditField(`**${finalCoinName} Emoji**`, emojiStatus, emojiReason)
+                );
+            }
 
-            // --- 5. Send Response ---
-            const responseContent = [
-                formatField(`${finalCoinName} Name`, nameStatus, nameReason),
-                formatField(`${finalCoinName} Emoji`, emojiStatus, emojiReason)
-            ].join('\n\n');
+            // --- 5. Refresh Parent Menu & Persistent Hubs ---
+            if (hasChangesToSave) {
+                if (usedDeferUpdate) {
+                    await showCoinsSubMenu(interaction).catch(err => {
+                        sysError('Failed to refresh coins submenu after appearance update', err);
+                    });
+                }
+                if (interaction.client) {
+                    publishOrUpdateAdminHub(interaction.client, guildId, { allowCreate: false }).catch(() => {});
+                    publishOrUpdateHub(interaction.client, guildId, { allowCreate: false }).catch(() => {});
+                }
+            }
 
-            await interaction.followUp({ content: responseContent, flags: MessageFlags.Ephemeral });
+            // --- 6. Send Concise Embed Feedback ---
+            const feedbackLines = [];
+            if (nameStatus === 'Updated ✅') {
+                feedbackLines.push(`• **Name:** **${finalCoinName}**`);
+            } else if (nameStatus === 'Default ⏪') {
+                feedbackLines.push(`• **Name:** Reset to **${DEFAULT_COIN_NAME}**`);
+            } else if (nameStatus === 'Failed ❌') {
+                feedbackLines.push(`• **Name:** Failed — ${nameReason}`);
+            }
+
+            if (emojiStatus === 'Updated ✅') {
+                feedbackLines.push(`• **Emoji:** ${displayEmoji}`);
+            } else if (emojiStatus === 'Default ⏪') {
+                feedbackLines.push(`• **Emoji:** Reset to ${DEFAULT_COIN_EMOJI}`);
+            } else if (emojiStatus === 'Failed ❌') {
+                feedbackLines.push(`• **Emoji:** Failed — ${emojiReason}`);
+            }
+
+            const hasFailure = nameStatus.startsWith('Failed') || emojiStatus.startsWith('Failed');
+            const feedbackEmbed = feedbackLines.length === 0
+                ? buildAppearanceFeedbackEmbed({
+                    status: 'unchanged',
+                    description: 'Currency name and emoji are already up to date.'
+                })
+                : buildAppearanceFeedbackEmbed({
+                    status: (hasChangesToSave && hasFailure) ? 'partial' : (hasFailure ? 'error' : 'success'),
+                    lines: feedbackLines
+                });
+
+            await respondFeedback(feedbackEmbed);
             return;
         }
 

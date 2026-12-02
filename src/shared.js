@@ -1,6 +1,7 @@
 // Shared utility helpers for the MVP bot
 import { PermissionFlagsBits, MessageFlags } from 'discord.js';
-import { toSingular, toPlural, inflectByCount, toDisplayLabel } from './utils/inflection.js';
+import { toSingular, toPlural, inflectByCount, toDisplayLabel, toInlineLabel } from './utils/inflection.js';
+export { toDisplayLabel, toInlineLabel };
 
 export const DANGEROUS_PERMISSIONS = [
   PermissionFlagsBits.Administrator,

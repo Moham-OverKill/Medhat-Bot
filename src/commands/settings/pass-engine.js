@@ -323,7 +323,7 @@ export async function syncUserLevelRewards(guildId, userId, username, client = n
     if (isBulk && claimedLevels.length > 0 && client) {
       const guild = client.guilds?.cache?.get(guildId);
       if (guild) {
-        const { COIN_EMOJI } = await import('../../shared.js');
+        const { COIN_EMOJI, toInlineLabel } = await import('../../shared.js');
         const { getLootBoxCategoryName, formatBoxUnit } = await import('../../economy/lootbox.js');
         const { inflectByCount } = await import('../../utils/inflection.js');
         const coinEmoji = COIN_EMOJI.forGuild(guildId);
@@ -335,7 +335,7 @@ export async function syncUserLevelRewards(guildId, userId, username, client = n
           'economy',
           'green',
           '⭐ Bulk Level Sync',
-          `<@${userId}> synchronized **${claimedLevels.length} ${claimedLevels.length === 1 ? 'level' : 'levels'}** (up to Level ${currentLevel}), receiving **${totalCoins.toLocaleString()}** ${coinEmoji} and **${totalRewardsCount} ${inflectByCount(totalRewardsCount, 'item')}/${formatBoxUnit(totalRewardsCount, lootBoxCatName).toLowerCase()}**.`
+          `<@${userId}> synchronized **${claimedLevels.length} ${claimedLevels.length === 1 ? 'level' : 'levels'}** (up to Level ${currentLevel}), receiving **${totalCoins.toLocaleString()}** ${coinEmoji} and **${totalRewardsCount} ${inflectByCount(totalRewardsCount, 'item')}/${toInlineLabel(formatBoxUnit(totalRewardsCount, lootBoxCatName))}**.`
         );
       }
     }
@@ -718,9 +718,10 @@ async function sendLevelUpNotification(client, guildId, userId, username, claime
     if (!claimedLevels || claimedLevels.length === 0) return;
 
     const { getLootBoxCategoryEmoji } = await import('../../economy/lootbox.js');
-    const { COIN_EMOJI } = await import('../../shared.js');
+    const { COIN_EMOJI, getCurrencyName, formatCurrencyUnit } = await import('../../shared.js');
 
     const coinEmoji = COIN_EMOJI.forGuild(guildId);
+    const coinName = await getCurrencyName(guildId);
     const lootBoxEmoji = await getLootBoxCategoryEmoji(guildId);
     const notifChannelId = config.battlepass_notif_channel;
 
@@ -733,7 +734,7 @@ async function sendLevelUpNotification(client, guildId, userId, username, claime
     if (claimedLevels.length === 1) {
       const single = claimedLevels[0];
       const rewards = [];
-      if (single.coins > 0) rewards.push(`${coinEmoji} **${single.coins.toLocaleString()} Coins**`);
+      if (single.coins > 0) rewards.push(`${coinEmoji} **${single.coins.toLocaleString()} ${formatCurrencyUnit(single.coins, coinName)}**`);
       for (const r of (single.rewards || [])) {
         const qStr = r.quantity > 1 ? `${r.quantity}x ` : '';
         if (r.type === 'item') rewards.push(`🏷️ **${qStr}${r.name}**`);
@@ -753,7 +754,7 @@ async function sendLevelUpNotification(client, guildId, userId, username, claime
       const rewardLines = [];
       for (const c of claimedLevels) {
         const rewards = [];
-        if (c.coins > 0) rewards.push(`${coinEmoji} **${c.coins.toLocaleString()} Coins**`);
+        if (c.coins > 0) rewards.push(`${coinEmoji} **${c.coins.toLocaleString()} ${formatCurrencyUnit(c.coins, coinName)}**`);
         for (const r of (c.rewards || [])) {
           const qStr = r.quantity > 1 ? `${r.quantity}x ` : '';
           if (r.type === 'item') rewards.push(`🏷️ **${qStr}${r.name}**`);
@@ -790,7 +791,7 @@ async function sendLevelUpNotification(client, guildId, userId, username, claime
       }
 
       const summaryParts = [];
-      if (totalCoins > 0) summaryParts.push(`${coinEmoji} **${totalCoins.toLocaleString()} Total Coins**`);
+      if (totalCoins > 0) summaryParts.push(`${coinEmoji} **${totalCoins.toLocaleString()} Total ${formatCurrencyUnit(totalCoins, coinName)}**`);
       for (const [name, qty] of itemsMap.entries()) {
         const qStr = qty > 1 ? `${qty}x ` : '';
         summaryParts.push(`🏷️ **${qStr}${name}**`);

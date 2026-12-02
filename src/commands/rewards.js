@@ -15,7 +15,7 @@ import { getGuildConfig, setGuildConfig } from '../storage/config.js';
 import { updateBalance } from '../economy/service.js';
 import { logServerEvent, sendLog, sysError } from '../utils/logger.js';
 import { handleInteractionError } from '../utils/errors.js';
-import { getUserDisplayName, getUserLogName, sanitizeError, COIN_EMOJI, getCurrencyName, formatCurrencyUnit } from '../shared.js';
+import { getUserDisplayName, getUserLogName, sanitizeError, COIN_EMOJI, getCurrencyName, formatCurrencyUnit, toInlineLabel } from '../shared.js';
 
 export const rewardsCommand = new SlashCommandBuilder()
   .setName('rewards')
@@ -275,7 +275,7 @@ export async function handleRewardsComponent(interaction) {
       const coinName = await getCurrencyName(guildId);
       const userSelect = new UserSelectMenuBuilder()
         .setCustomId('rewards_give_select')
-        .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`.slice(0, 100))
+        .setPlaceholder(`Select user to give ${toInlineLabel(coinName)} to`.slice(0, 100))
         .setMinValues(1)
         .setMaxValues(1);
 
@@ -284,7 +284,7 @@ export async function handleRewardsComponent(interaction) {
         new ButtonBuilder().setCustomId('settings_coins').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
       );
 
-      await interaction.editReply({ files: [], content: `Select a user to give ${coinName.toLowerCase()} to:`, embeds: [], components: [row, backRow] });
+      await interaction.editReply({ files: [], content: `Select a user to give ${toInlineLabel(coinName)} to:`, embeds: [], components: [row, backRow] });
     }
     else if (customId === 'rewards_give_select') {
       const targetUserId = interaction.users?.first()?.id || (interaction.values ? interaction.values[0] : null);
@@ -500,7 +500,7 @@ export async function handleRewardsModal(interaction) {
         // Return to user selector instead of main menu
         const userSelect = new UserSelectMenuBuilder()
           .setCustomId('rewards_give_select')
-          .setPlaceholder(`Select user to give ${coinName.toLowerCase()} to`.slice(0, 100))
+          .setPlaceholder(`Select user to give ${toInlineLabel(coinName)} to`.slice(0, 100))
           .setMinValues(1)
           .setMaxValues(1);
 
@@ -509,8 +509,8 @@ export async function handleRewardsModal(interaction) {
           new ButtonBuilder().setCustomId('settings_coins').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
         );
 
-        await interaction.editReply({ files: [], content: `Select a user to give ${coinName.toLowerCase()} to:`, embeds: [], components: [row, backRow] });
-        await interaction.followUp({ content: `✅ Gave **${amount.toLocaleString()} ${formatCurrencyUnit(amount, coinName).toLowerCase()}** to <@${targetUserId}>.`, flags: MessageFlags.Ephemeral });
+        await interaction.editReply({ files: [], content: `Select a user to give ${toInlineLabel(coinName)} to:`, embeds: [], components: [row, backRow] });
+        await interaction.followUp({ content: `✅ Gave **${amount.toLocaleString()} ${toInlineLabel(formatCurrencyUnit(amount, coinName))}** to <@${targetUserId}>.`, flags: MessageFlags.Ephemeral });
 
         // Real-time role re-evaluation for Richest Role
         import('../mvp/role-assignment.js').then(({ applyRichestRole }) => {
@@ -521,7 +521,7 @@ export async function handleRewardsModal(interaction) {
       } catch (error) {
         const coinName = await getCurrencyName(guildId);
         sysError('Give coins error', error, { user: interaction.user.id, guild: interaction.guildId, target: targetUserId });
-        await interaction.followUp({ content: `❌ Failed to give ${coinName.toLowerCase()}. Please try again.`, flags: MessageFlags.Ephemeral });
+        await interaction.followUp({ content: `❌ Failed to give ${toInlineLabel(coinName)}. Please try again.`, flags: MessageFlags.Ephemeral });
       }
     }
   } catch (error) {

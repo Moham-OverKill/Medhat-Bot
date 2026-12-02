@@ -20,8 +20,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { logger, sendLog, formatDiff, sendBulkLog, sysLog, sysError } from '../utils/logger.js';
 import { handleInteractionError, diagnoseChannelPermissions } from '../utils/errors.js';
-import { sanitizeError, COIN_EMOJI, isValidEconomyAmount, getUserLogName, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, hasAnyDangerousPermission, RARITY_OPTIONS, getCurrencyName, getCurrencyEmoji, formatCurrencyUnit, formatCurrentImageDescription, isBackDisabled, getItemEmbedColor, safeDeferUpdate } from '../shared.js';
-import { validateCustomDisplayName } from '../utils/inflection.js';
+import { sanitizeError, COIN_EMOJI, isValidEconomyAmount, getUserLogName, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, hasAnyDangerousPermission, RARITY_OPTIONS, getCurrencyName, getCurrencyEmoji, formatCurrencyUnit, toInlineLabel, formatCurrentImageDescription, isBackDisabled, getItemEmbedColor, safeDeferUpdate } from '../shared.js';
+import { toDisplayLabel, validateCustomDisplayName } from '../utils/inflection.js';
+import { buildAppearanceFeedbackEmbed } from '../utils/appearance-feedback.js';
+import { publishOrUpdateAdminHub, publishOrUpdateHub } from './interface.js';
 import { uploadHostAsset } from '../utils/image-host.js';
 
 import { query } from '../storage/postgres.js';
@@ -43,6 +45,7 @@ import {
 import {
   DEFAULT_LOOT_BOX_CATEGORY_NAME,
   singularizeCategoryName,
+  pluralizeCategoryName,
   getLootBoxes,
   getLootBox,
   createLootBox,
@@ -400,7 +403,7 @@ export async function handleLootBoxesPage(interaction, statusMessage = null) {
 
     const desc = lootBoxes.length > 0
       ? lootBoxes.map((b, idx) => `${idx + 1}. ${lootBoxEmoji} **${b.name}** — 💎 \`${b.min_prizes || 1}—${b.max_prizes || 1}\` | ${serverCoinEmoji} \`${(parseInt(b.min_coins) || 100).toLocaleString()}—${(parseInt(b.max_coins) || 500).toLocaleString()}\``).join('\n')
-      : `*No ${lootBoxCatName.toLowerCase()} created yet. Click Create below to add one!*`;
+      : `*No ${toInlineLabel(lootBoxCatName)} created yet. Click Create below to add one!*`;
 
     const embed = new EmbedBuilder()
       .setColor('#9B59B6')
@@ -423,10 +426,10 @@ export async function handleLootBoxesPage(interaction, statusMessage = null) {
     } else {
       const select = new StringSelectMenuBuilder()
         .setCustomId('shop_lb_select_box_empty')
-        .setPlaceholder(`No ${lootBoxCatName.toLowerCase()} created yet`)
+        .setPlaceholder(`No ${toInlineLabel(lootBoxCatName)} created yet`)
         .setDisabled(true)
         .addOptions([{
-          label: `No ${lootBoxCatName.toLowerCase()} found`,
+          label: `No ${lootBoxCatName} Found`,
           value: 'none'
         }]);
       components.push(new ActionRowBuilder().addComponents(select));
@@ -888,20 +891,29 @@ export async function handleOpenAppearanceModal(interaction) {
  */
 export async function handleAppearanceModalSubmit(interaction) {
   try {
-    await interaction.deferUpdate();
+    if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
     // customId: shop_item_modal_appearance_<id>_<timestamp>
     const parts = interaction.customId.split('_');
     // parts: ['shop','item','modal','appearance','<id>','<ts>']
     const itemId = parts[4];
     const item = await getShopItem(itemId, interaction.guildId);
-    if (!item) return interaction.followUp({ content: '❌ Item not found.', flags: MessageFlags.Ephemeral });
+    if (!item) {
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({ status: 'error', title: '❌ Item Not Found', description: 'This item no longer exists.' })],
+        flags: MessageFlags.Ephemeral
+      });
+    }
 
     const updates = {};
     const oldItem = { ...item };
+    const feedbackLines = [];
 
     // Name
     const name = interaction.fields.getTextInputValue('item_name')?.trim();
-    if (name) updates.name = name;
+    if (name && name !== item.name) {
+      updates.name = name;
+      feedbackLines.push(`• **Name:** **${name}**`);
+    }
 
     // Image upload
     try {
@@ -913,23 +925,46 @@ export async function handleAppearanceModalSubmit(interaction) {
           label: `🖼️ Item Asset: **${name || item.name}**`
         });
         updates.default_image_url = uploadRes.url;
+        feedbackLines.push('• **Image:** Updated');
       }
     } catch (err) {
       sysError('Failed to upload host asset for item appearance', err);
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({ status: 'error', title: '❌ Upload Failed', description: 'Could not upload the image. Please try again.' })],
+        flags: MessageFlags.Ephemeral
+      });
     }
 
     // Color hex
     const rawColor = interaction.fields.getTextInputValue('item_color')?.trim() ?? '';
+    const currentColor = item.color ? String(item.color).trim() : null;
     if (rawColor === '' || rawColor.toLowerCase() === 'none' || rawColor.toLowerCase() === 'clear') {
-      updates.color = null;
+      if (currentColor !== null) {
+        updates.color = null;
+        feedbackLines.push('• **Color:** Reset to rarity color');
+      }
     } else if (/^#?[0-9A-Fa-f]{6}$/.test(rawColor)) {
-      updates.color = rawColor.startsWith('#') ? rawColor : `#${rawColor}`;
-    } else if (rawColor !== '') {
-      return interaction.followUp({ content: '❌ Invalid color. Enter a valid hex like `#FF5733` or leave empty to use rarity color.', flags: MessageFlags.Ephemeral });
+      const normalizedColor = rawColor.startsWith('#') ? rawColor : `#${rawColor}`;
+      if (!currentColor || normalizedColor.toLowerCase() !== currentColor.toLowerCase()) {
+        updates.color = normalizedColor;
+        feedbackLines.push(`• **Color:** \`${normalizedColor}\``);
+      }
+    } else {
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'error',
+          title: '❌ Invalid Color',
+          description: 'Use a 6-digit hex like `#FF5733`, or leave empty for rarity color.'
+        })],
+        flags: MessageFlags.Ephemeral
+      });
     }
 
     if (Object.keys(updates).length === 0) {
-      return interaction.followUp({ content: '⚠️ No changes detected.', flags: MessageFlags.Ephemeral });
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({ status: 'unchanged', description: 'No changes were made.' })],
+        flags: MessageFlags.Ephemeral
+      });
     }
 
     await updateShopItem(itemId, updates, interaction.guildId);
@@ -955,7 +990,11 @@ export async function handleAppearanceModalSubmit(interaction) {
       member: interaction.member,
       memberPermissions: interaction.memberPermissions
     };
-    await handleEditItemSelect(mock, `✅ Appearance updated for **${updatedItem.name}**.`);
+    await handleEditItemSelect(mock, null);
+    await interaction.followUp({
+      embeds: [buildAppearanceFeedbackEmbed({ status: 'success', lines: feedbackLines })],
+      flags: MessageFlags.Ephemeral
+    });
   } catch (error) {
     await handleInteractionError(interaction, error, 'appearance modal submit');
   }
@@ -1440,10 +1479,10 @@ export async function handleAssignCategorySelect(interaction) {
 // ============================================================
 
 export function getTradableOptions(lootBoxName = DEFAULT_LOOT_BOX_CATEGORY_NAME) {
-  const name = (lootBoxName && lootBoxName.trim().length > 0) ? lootBoxName.trim() : DEFAULT_LOOT_BOX_CATEGORY_NAME;
+  const name = toInlineLabel(pluralizeCategoryName(lootBoxName));
   return [
-    { label: 'Unlocked', value: 'tradable',   emoji: '🔓', description: `Can be traded, dropped, or found in ${name.toLowerCase()}` },
-    { label: 'Locked',   value: 'untradable', emoji: '🔒', description: `Cannot be traded, dropped, or found in ${name.toLowerCase()}` }
+    { label: 'Unlocked', value: 'tradable',   emoji: '🔓', description: `Can be traded, dropped, or found in ${name}` },
+    { label: 'Locked',   value: 'untradable', emoji: '🔒', description: `Cannot be traded, dropped, or found in ${name}` }
   ];
 }
 
@@ -2428,7 +2467,7 @@ export async function handleShopPostImageActionSelect(interaction) {
 // Handle All Post Modal Submits (Appearance, Config, Payout, Legacy)
 export async function handleShopPostModalSubmit(interaction) {
   try {
-    await interaction.deferUpdate();
+    if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
     const sessionId = getPostSessionId(interaction);
     const rawCustomId = (interaction.customId || '').split(':')[0];
     const customId = rawCustomId.includes('_modal')
@@ -2437,16 +2476,42 @@ export async function handleShopPostModalSubmit(interaction) {
 
     let state = await getPendingPostSession(sessionId);
     if (!state) {
+      if (customId === 'shop_post_appearance_modal') {
+        return interaction.followUp({
+          embeds: [buildAppearanceFeedbackEmbed({
+            status: 'partial',
+            title: '⚠️ Session Expired',
+            description: 'Please reopen the Post menu and select your item again.'
+          })],
+          flags: MessageFlags.Ephemeral
+        });
+      }
       return interaction.followUp({
         content: '⚠️ Your staging session has expired or the bot was restarted. Please open `/settings` > Shop > Edit Post (or New Post) to reopen your post.',
         flags: MessageFlags.Ephemeral
       });
     }
 
+    let postAppearanceFeedback = null;
     if (customId === 'shop_post_appearance_modal') {
+      let descStatus = null;
+      let imageStatus = null;
+
+      let prevDesc = (state.description !== undefined && state.description !== null) ? state.description : null;
+      if (prevDesc === null && state.itemId) {
+        try {
+          const item = await getShopItem(state.itemId, interaction.guildId);
+          prevDesc = item?.description || null;
+        } catch (_) {}
+      }
+
       try {
         const descVal = (interaction.fields.getTextInputValue('description') || '').trim();
-        state.description = descVal === '' ? null : descVal;
+        const nextDesc = descVal === '' ? null : descVal;
+        if (nextDesc !== prevDesc) {
+          state.description = nextDesc;
+          descStatus = nextDesc ? 'updated' : 'cleared';
+        }
       } catch (_) {}
 
       let uploadedFile = null;
@@ -2456,20 +2521,44 @@ export async function handleShopPostModalSubmit(interaction) {
       } catch (_) {}
 
       if (uploadedFile) {
-        const uploadRes = await uploadHostAsset(interaction.client, 'items', interaction.guild, uploadedFile, {
-          filename: uploadedFile.name,
-          label: `🖼️ Shop Post Image: **${state.itemName || 'Item'}**`
-        });
-        state.imageUrl = uploadRes.url;
+        try {
+          const uploadRes = await uploadHostAsset(interaction.client, 'items', interaction.guild, uploadedFile, {
+            filename: uploadedFile.name,
+            label: `🖼️ Shop Post Image: **${state.itemName || 'Item'}**`
+          });
+          state.imageUrl = uploadRes.url;
+          imageStatus = 'updated';
+        } catch (uploadErr) {
+          sysError('Failed to upload shop post image asset', uploadErr);
+          return interaction.followUp({
+            embeds: [buildAppearanceFeedbackEmbed({
+              status: 'error',
+              title: '❌ Upload Failed',
+              description: 'Could not upload the post image. Please try again.'
+            })],
+            flags: MessageFlags.Ephemeral
+          });
+        }
       } else {
         let clearVal = '';
         try {
           clearVal = (interaction.fields.getTextInputValue('clear_image') || '').trim().toLowerCase();
         } catch (_) {}
-        if (clearVal === 'clear' || clearVal === 'none' || clearVal === 'default') {
+        if ((clearVal === 'clear' || clearVal === 'none' || clearVal === 'default') && state.imageUrl !== null) {
           state.imageUrl = null;
+          imageStatus = 'cleared';
         }
       }
+
+      const feedbackLines = [];
+      if (descStatus === 'updated') feedbackLines.push('• **Description:** Updated');
+      else if (descStatus === 'cleared') feedbackLines.push('• **Description:** Cleared');
+      if (imageStatus === 'updated') feedbackLines.push('• **Image:** Updated');
+      else if (imageStatus === 'cleared') feedbackLines.push('• **Image:** Reset to default');
+
+      postAppearanceFeedback = feedbackLines.length > 0
+        ? buildAppearanceFeedbackEmbed({ status: 'success', lines: feedbackLines })
+        : buildAppearanceFeedbackEmbed({ status: 'unchanged', description: 'Post appearance is already up to date.' });
     } else if (
       customId === 'shop_post_config_modal' ||
       customId === 'shop_post_stock_modal' ||
@@ -2663,6 +2752,9 @@ export async function handleShopPostModalSubmit(interaction) {
 
     // Re-render panel
     await handleShopPostStart(interaction);
+    if (postAppearanceFeedback) {
+      await interaction.followUp({ embeds: [postAppearanceFeedback], flags: MessageFlags.Ephemeral });
+    }
   } catch (error) {
     await handleInteractionError(interaction, error, 'shop post modal submit');
   }
@@ -2717,7 +2809,7 @@ export async function handleShopPostPublish(interaction) {
         const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
         const singularName = singularizeCategoryName(lootBoxCatName);
         return interaction.followUp({
-          content: `❌ This ${singularName.toLowerCase()} has neither item drop rates nor ${coinName.toLowerCase()} rewards enabled. Please configure rewards in ${lootBoxCatName} Management before publishing.`,
+          content: `❌ This ${toInlineLabel(singularName)} has neither item drop rates nor ${toInlineLabel(coinName)} rewards enabled. Please configure rewards in ${lootBoxCatName} Management before publishing.`,
           flags: MessageFlags.Ephemeral
         });
       }
@@ -2924,7 +3016,7 @@ export async function handleShopPostPublish(interaction) {
         'shop', 
         'blue', 
         `${lootBoxEmoji || '🎁'} ${singularName} Posted`, 
-        `Admin **<@${interaction.user.id}>** posted ${singularName.toLowerCase()} **${item.name}** to <#${channelId}> (Price: **${isFree ? 'FREE' : effectivePrice.toLocaleString()}** ${COIN_EMOJI})`
+        `Admin **<@${interaction.user.id}>** posted ${toInlineLabel(singularName)} **${item.name}** to <#${channelId}> (Price: **${isFree ? 'FREE' : effectivePrice.toLocaleString()}** ${COIN_EMOJI})`
       );
     } else if (item.item_type === 'pack' || item.is_pack) {
       sendLog(
@@ -4322,7 +4414,7 @@ export async function renderAdminBrowser(interaction, contextMap) {
     let titleText = '';
     if (isLootBox) {
        const catName = await getLootBoxCategoryName(interaction.guildId);
-       titleText = `Select ${catName.toLowerCase()} to ${isEdit ? 'edit' : 'delete'}`;
+       titleText = `Select ${catName} to ${isEdit ? 'Edit' : 'Delete'}`;
     } else if (isItem) {
        titleText = folder === 'browse_categories' ? 'Select a category to browse' : `Select an item to ${isEdit ? 'edit' : 'delete'}`;
     } else {
@@ -4343,7 +4435,7 @@ export async function renderAdminBrowser(interaction, contextMap) {
 
       if (lootBoxes.length === 0) {
         await handleLootBoxesPage(interaction);
-        return interaction.followUp({ content: `❌ No ${catName.toLowerCase()} found.`, flags: MessageFlags.Ephemeral });
+        return interaction.followUp({ content: `❌ No ${toInlineLabel(catName)} found.`, flags: MessageFlags.Ephemeral });
       }
 
       const page = contextMap.page || 1;
@@ -6661,7 +6753,7 @@ export async function handleShopPostUpdate(interaction) {
         'shop', 
         'blue', 
         `📝 ${singularName} Post Updated`, 
-        `Admin **<@${interaction.user.id}>** updated posted ${singularName.toLowerCase()} **${item.name}** in <#${channelId}>`
+        `Admin **<@${interaction.user.id}>** updated posted ${toInlineLabel(singularName)} **${item.name}** in <#${channelId}>`
       );
     } else if (item.item_type === 'pack' || item.is_pack) {
       sendLog(
@@ -6813,10 +6905,10 @@ export async function handleLootBoxCreateModalSubmit(interaction) {
       'shop',
       'green',
       `${catEmoji || '🎁'} ${singularName} Created`,
-      `Admin **<@${interaction.user.id}>** created ${singularName.toLowerCase()} **${newBox.name}**`
+      `Admin **<@${interaction.user.id}>** created ${toInlineLabel(singularName)} **${newBox.name}**`
     );
 
-    await showLootBoxEditorPanel(interaction, newBox.id, `✅ Created ${singularName.toLowerCase()} **${newBox.name}**! Adjust drop chances below:`);
+    await showLootBoxEditorPanel(interaction, newBox.id, `✅ Created ${toInlineLabel(singularName)} **${newBox.name}**! Adjust drop chances below:`);
   } catch (error) {
     await handleInteractionError(interaction, error, 'item create submit');
   }
@@ -6870,28 +6962,29 @@ export async function handleLootBoxRenameCatStart(interaction) {
 export async function handleLootBoxRenameCatSubmit(interaction) {
   if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   try {
-    const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId, { raw: true });
+    const guildId = interaction.guildId;
+    const prevName = (await getLootBoxCategoryName(guildId, { raw: true })) || DEFAULT_LOOT_BOX_CATEGORY_NAME;
+    const prevEmoji = (await getLootBoxCategoryEmoji(guildId)) || '🎁';
     const rawInput = interaction.fields.getTextInputValue('cat_name')?.trim();
-    let newName = (lootBoxCatName || DEFAULT_LOOT_BOX_CATEGORY_NAME).slice(0, 20);
+
+    let newName = DEFAULT_LOOT_BOX_CATEGORY_NAME;
     if (rawInput && rawInput.length > 0) {
       const validation = validateCustomDisplayName(rawInput, { maxLength: 20, label: 'Category Name' });
       if (!validation.valid) {
         return interaction.followUp({
-          content: validation.error,
+          embeds: [buildAppearanceFeedbackEmbed({
+            status: 'error',
+            description: validation.reason || 'Please enter a valid name.'
+          })],
           flags: MessageFlags.Ephemeral
         });
       }
-      newName = validation.cleaned;
+      const normalized = toDisplayLabel(validation.cleaned);
+      newName = normalized.toLowerCase() === 'boxes' ? DEFAULT_LOOT_BOX_CATEGORY_NAME : normalized;
     }
+
     let rawEmoji = (interaction.fields.getTextInputValue('cat_emoji') || '🎁').trim();
     if (!rawEmoji) rawEmoji = '🎁';
-
-    if (!newName || newName.length === 0) {
-      return interaction.followUp({
-        content: '❌ **Invalid Category Name**: Category name cannot be empty.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
 
     // Refresh guild emojis cache
     await interaction.guild?.emojis.fetch().catch(() => null);
@@ -6928,7 +7021,11 @@ export async function handleLootBoxRenameCatSubmit(interaction) {
           resolvedEmoji = `<${fetched.animated ? 'a' : ''}:${fetched.name}:${fetched.id}>`;
         } else {
           return interaction.followUp({
-            content: `❌ **Unreachable Custom Emoji**: The bot cannot find emoji ID \`${rawEmoji}\`. Please upload the emoji to this Discord server or use a standard emoji (e.g. 🎁, 📦, 💎).`,
+            embeds: [buildAppearanceFeedbackEmbed({
+              status: 'error',
+              title: '❌ Invalid Emoji',
+              description: `Could not find emoji ID \`${rawEmoji}\`. Use a server emoji or standard emoji.`
+            })],
             flags: MessageFlags.Ephemeral
           });
         }
@@ -6953,25 +7050,69 @@ export async function handleLootBoxRenameCatSubmit(interaction) {
 
     if (!resolvedEmoji) {
       return interaction.followUp({
-        content: `❌ **Invalid Emoji**: Could not validate \`${rawEmoji}\`. Please enter a standard emoji (e.g. 🎁, 📦, 💎) or a valid custom emoji uploaded to this server.`,
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'error',
+          title: '❌ Invalid Emoji',
+          description: 'Enter a valid server emoji or standard emoji (e.g. 🎁, 📦, 💎).'
+        })],
         flags: MessageFlags.Ephemeral
       });
     }
 
-    const config = await getGuildConfig(interaction.guildId) || {};
+    const nameChanged = newName !== prevName;
+    const emojiChanged = resolvedEmoji !== prevEmoji;
+
+    if (!nameChanged && !emojiChanged) {
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'unchanged',
+          description: 'Category name and emoji are already up to date.'
+        })],
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    const config = await getGuildConfig(guildId) || {};
     config.loot_box_category_name = newName;
     config.loot_box_category_emoji = resolvedEmoji;
-    await setGuildConfig(interaction.guildId, config);
+    await setGuildConfig(guildId, config);
+
+    const displayCatName = pluralizeCategoryName(newName);
 
     sendLog(
       interaction.guild,
       'shop',
       'cyan',
       `⚙️ Category Settings Configured`,
-      `Admin **<@${interaction.user.id}>** updated global ${newName} category settings:\n• **Display Name:** \`${newName}\`\n• **Emoji:** ${resolvedEmoji}`
+      `Admin **<@${interaction.user.id}>** updated global ${displayCatName} category settings:\n• **Display Name:** \`${displayCatName}\`\n• **Emoji:** ${resolvedEmoji}`
     );
 
     await handleLootBoxesPage(interaction);
+    if (interaction.client) {
+      publishOrUpdateAdminHub(interaction.client, guildId, { allowCreate: false }).catch(() => {});
+      publishOrUpdateHub(interaction.client, guildId, { allowCreate: false }).catch(() => {});
+    }
+
+    const feedbackLines = [];
+    if (nameChanged) {
+      feedbackLines.push(
+        newName === DEFAULT_LOOT_BOX_CATEGORY_NAME
+          ? `• **Category:** Reset to **${DEFAULT_LOOT_BOX_CATEGORY_NAME}**`
+          : `• **Category:** **${displayCatName}**`
+      );
+    }
+    if (emojiChanged) {
+      feedbackLines.push(
+        resolvedEmoji === '🎁'
+          ? '• **Emoji:** Reset to 🎁'
+          : `• **Emoji:** ${resolvedEmoji}`
+      );
+    }
+
+    await interaction.followUp({
+      embeds: [buildAppearanceFeedbackEmbed({ status: 'success', lines: feedbackLines })],
+      flags: MessageFlags.Ephemeral
+    });
   } catch (error) {
     await handleInteractionError(interaction, error, 'rename category');
   }
@@ -7100,7 +7241,7 @@ export async function showLootBoxEditorPanel(interaction, boxId, options = {}) {
         label: coinName,
         value: 'cfg_coins',
         emoji: getSelectEmoji(serverCoinEmoji),
-        description: `Configure ${coinName.toLowerCase()} drop chance & range`
+        description: `Configure ${toInlineLabel(coinName)} drop chance & range`
       });
     }
 
@@ -7325,7 +7466,7 @@ export async function handleLootBoxToggleFeature(interaction, boxId, featureType
       'shop',
       'blue',
       `⚙️ ${singularName} Feature Toggled`,
-      `Admin **<@${interaction.user.id}>** toggled **${featureLabel}** for ${singularName.toLowerCase()} **${box?.name || `#${boxId}`}** ➡️ **${isEnabled ? 'ENABLED' : 'DISABLED'}**`
+      `Admin **<@${interaction.user.id}>** toggled **${featureLabel}** for ${toInlineLabel(singularName)} **${box?.name || `#${boxId}`}** ➡️ **${isEnabled ? 'ENABLED' : 'DISABLED'}**`
     );
 
     await showLootBoxEditorPanel(interaction, boxId);
@@ -7476,7 +7617,7 @@ export async function handleLootBoxRarityRatesSubmit(interaction, boxId) {
       'shop',
       'blue',
       `🎲 ${singularName} Rarity Rates Updated`,
-      `Admin **<@${interaction.user.id}>** updated rarity drop rates for ${singularName.toLowerCase()} **${box?.name || `#${boxId}`}**:\n` +
+      `Admin **<@${interaction.user.id}>** updated rarity drop rates for ${toInlineLabel(singularName)} **${box?.name || `#${boxId}`}**:\n` +
       `• <:Common:1540257440971366400> Common: **${chanceCommon}%**\n` +
       `• <:Uncommon:1540257439629312010> Uncommon: **${chanceUncommon}%**\n` +
       `• <:Rare:1540257438274428928> Rare: **${chanceRare}%**\n` +
@@ -7548,7 +7689,7 @@ export async function handleLootBoxCoinsConfigSubmit(interaction, boxId) {
 
     if (!/^\d+(\.\d+)?$/.test(chanceVal) || !/^\d+$/.test(minCoinsVal) || !/^\d+$/.test(maxCoinsVal)) {
       return interaction.followUp({
-        content: `❌ **Invalid Input**: ${coinName} chance must be a valid number, and ${coinName.toLowerCase()} amounts must be whole numbers.`,
+        content: `❌ **Invalid Input**: ${coinName} chance must be a valid number, and ${toInlineLabel(coinName)} amounts must be whole numbers.`,
         flags: MessageFlags.Ephemeral
       });
     }
@@ -7566,21 +7707,21 @@ export async function handleLootBoxCoinsConfigSubmit(interaction, boxId) {
 
     if (minCoins < 0) {
       return interaction.followUp({
-        content: `❌ **Invalid ${coinName} Amount**: Minimum ${coinName.toLowerCase()} cannot be negative.`,
+        content: `❌ **Invalid ${coinName} Amount**: Minimum ${toInlineLabel(coinName)} cannot be negative.`,
         flags: MessageFlags.Ephemeral
       });
     }
 
     if (maxCoins < minCoins) {
       return interaction.followUp({
-        content: `❌ **Invalid ${coinName} Range**: Minimum ${formatCurrencyUnit(minCoins, coinName).toLowerCase()} (\`${minCoins.toLocaleString()}\`) cannot be greater than Maximum ${formatCurrencyUnit(maxCoins, coinName).toLowerCase()} (\`${maxCoins.toLocaleString()}\`).`,
+        content: `❌ **Invalid ${coinName} Range**: Minimum ${toInlineLabel(formatCurrencyUnit(minCoins, coinName))} (\`${minCoins.toLocaleString()}\`) cannot be greater than Maximum ${toInlineLabel(formatCurrencyUnit(maxCoins, coinName))} (\`${maxCoins.toLocaleString()}\`).`,
         flags: MessageFlags.Ephemeral
       });
     }
 
     if (maxCoins > 1000000000) {
       return interaction.followUp({
-        content: `❌ **Maximum ${coinName} Limit**: Maximum ${coinName.toLowerCase()} cannot exceed 1,000,000,000.`,
+        content: `❌ **Maximum ${coinName} Limit**: Maximum ${toInlineLabel(coinName)} cannot exceed 1,000,000,000.`,
         flags: MessageFlags.Ephemeral
       });
     }
@@ -7602,7 +7743,7 @@ export async function handleLootBoxCoinsConfigSubmit(interaction, boxId) {
       'shop',
       'blue',
       `${coinEmoji} ${singularName} ${coinName} Config Updated`,
-      `Admin **<@${interaction.user.id}>** updated ${coinName.toLowerCase()} rewards for ${singularName.toLowerCase()} **${box?.name || `#${boxId}`}**:\n` +
+      `Admin **<@${interaction.user.id}>** updated ${toInlineLabel(coinName)} rewards for ${toInlineLabel(singularName)} **${box?.name || `#${boxId}`}**:\n` +
       `• **Drop Chance:** \`${chanceCoins}%\`\n` +
       `• **Reward Range:** ${coinEmoji} \`${minCoins.toLocaleString()}—${maxCoins.toLocaleString()}\``
     );
@@ -7672,7 +7813,7 @@ export async function handleLootBoxPrizeCountSubmit(interaction, boxId) {
 
     if (minPrizes < 1) {
       return interaction.followUp({
-        content: `❌ **Invalid Minimum Prizes**: A ${singularName.toLowerCase()} must award at least 1 prize (Minimum Prizes cannot be 0).`,
+        content: `❌ **Invalid Minimum Prizes**: A ${toInlineLabel(singularName)} must award at least 1 prize (Minimum Prizes cannot be 0).`,
         flags: MessageFlags.Ephemeral
       });
     }
@@ -7686,7 +7827,7 @@ export async function handleLootBoxPrizeCountSubmit(interaction, boxId) {
 
     if (maxPrizes > 50) {
       return interaction.followUp({
-        content: `❌ **Maximum Prize Limit**: A ${singularName.toLowerCase()} cannot award more than 50 prizes per open.`,
+        content: `❌ **Maximum Prize Limit**: A ${toInlineLabel(singularName)} cannot award more than 50 prizes per open.`,
         flags: MessageFlags.Ephemeral
       });
     }
@@ -7703,7 +7844,7 @@ export async function handleLootBoxPrizeCountSubmit(interaction, boxId) {
       'shop',
       'blue',
       `💎 ${singularName} Prize Count Updated`,
-      `Admin **<@${interaction.user.id}>** updated item prize count for ${singularName.toLowerCase()} **${box?.name || `#${boxId}`}**:\n` +
+      `Admin **<@${interaction.user.id}>** updated item prize count for ${toInlineLabel(singularName)} **${box?.name || `#${boxId}`}**:\n` +
       `• **Item Prizes:** \`${minPrizes}—${maxPrizes}\` items per open`
     );
 
@@ -7769,28 +7910,54 @@ export async function handleLootBoxRenameSubmit(interaction, boxId) {
 
     if (!name || name.length === 0) {
       return interaction.followUp({
-        content: '❌ **Invalid Name**: Name cannot be empty.',
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'error',
+          title: '❌ Invalid Name',
+          description: 'Enter a name before saving.'
+        })],
         flags: MessageFlags.Ephemeral
       });
     }
-
-    const oldBox = await getLootBox(boxId, interaction.guildId);
-    let imageUrl = oldBox?.image_url || null;
-    let openedImageUrl = oldBox?.opened_image_url || null;
 
     const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
     const singularName = singularizeCategoryName(lootBoxCatName);
     const catEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
 
+    const oldBox = await getLootBox(boxId, interaction.guildId);
+    if (!oldBox) {
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'error',
+          description: `Could not find this ${toInlineLabel(singularName)}.`
+        })],
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    let imageUrl = oldBox.image_url || null;
+    let openedImageUrl = oldBox.opened_image_url || null;
+
     // 1. Process Closed Image (Upload or text fallback)
     const closedFiles = interaction.fields.getUploadedFiles?.('image_closed_file');
     const closedFile = closedFiles?.first?.() || (Array.isArray(closedFiles) ? closedFiles[0] : null);
     if (closedFile) {
-      const uploadRes = await uploadHostAsset(interaction.client, 'boxes', interaction.guild, closedFile, {
-        filename: closedFile.name,
-        label: `${catEmoji} ${singularName} (Closed): **${name}**`
-      });
-      imageUrl = uploadRes.url;
+      try {
+        const uploadRes = await uploadHostAsset(interaction.client, 'boxes', interaction.guild, closedFile, {
+          filename: closedFile.name,
+          label: `${catEmoji} ${singularName} (Closed): **${name}**`
+        });
+        imageUrl = uploadRes.url;
+      } catch (uploadErr) {
+        sysError('Failed to upload box closed image asset', uploadErr);
+        return interaction.followUp({
+          embeds: [buildAppearanceFeedbackEmbed({
+            status: 'error',
+            title: '❌ Upload Failed',
+            description: 'Could not upload the closed image. Please try again.'
+          })],
+          flags: MessageFlags.Ephemeral
+        });
+      }
     } else {
       let rawClosed = '';
       try { rawClosed = (interaction.fields.getTextInputValue('image_closed') || '').trim(); } catch (_) {}
@@ -7803,11 +7970,23 @@ export async function handleLootBoxRenameSubmit(interaction, boxId) {
     const openedFiles = interaction.fields.getUploadedFiles?.('image_opened_file');
     const openedFile = openedFiles?.first?.() || (Array.isArray(openedFiles) ? openedFiles[0] : null);
     if (openedFile) {
-      const uploadRes = await uploadHostAsset(interaction.client, 'boxes', interaction.guild, openedFile, {
-        filename: openedFile.name,
-        label: `${catEmoji} ${singularName} (Opened): **${name}**`
-      });
-      openedImageUrl = uploadRes.url;
+      try {
+        const uploadRes = await uploadHostAsset(interaction.client, 'boxes', interaction.guild, openedFile, {
+          filename: openedFile.name,
+          label: `${catEmoji} ${singularName} (Opened): **${name}**`
+        });
+        openedImageUrl = uploadRes.url;
+      } catch (uploadErr) {
+        sysError('Failed to upload box opened image asset', uploadErr);
+        return interaction.followUp({
+          embeds: [buildAppearanceFeedbackEmbed({
+            status: 'error',
+            title: '❌ Upload Failed',
+            description: 'Could not upload the opened image. Please try again.'
+          })],
+          flags: MessageFlags.Ephemeral
+        });
+      }
     } else {
       let rawOpened = '';
       try { rawOpened = (interaction.fields.getTextInputValue('image_opened') || '').trim(); } catch (_) {}
@@ -7816,23 +7995,50 @@ export async function handleLootBoxRenameSubmit(interaction, boxId) {
       }
     }
 
-    // Mutual fallback: If only one is entered, use for both
+    const nameChanged = oldBox.name !== name;
+    const closedChanged = (oldBox.image_url || null) !== imageUrl;
+    const openedChanged = (oldBox.opened_image_url || null) !== openedImageUrl;
+
+    if (!nameChanged && !closedChanged && !openedChanged) {
+      return interaction.followUp({
+        embeds: [buildAppearanceFeedbackEmbed({
+          status: 'unchanged',
+          description: 'No changes were made.'
+        })],
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
     await updateLootBox(boxId, interaction.guildId, { name, imageUrl, openedImageUrl });
 
     const diff = [];
-    if (oldBox && oldBox.name !== name) diff.push(`• **Name:** ${oldBox.name} ➡️ ${name}`);
-    if (oldBox && (oldBox.image_url || null) !== imageUrl) diff.push(`• **Image (Closed):** ${oldBox.image_url || 'None'} ➡️ ${imageUrl || 'None'}`);
-    if (oldBox && (oldBox.opened_image_url || null) !== openedImageUrl) diff.push(`• **Image (Opened):** ${oldBox.opened_image_url || 'None'} ➡️ ${openedImageUrl || 'None'}`);
+    const feedbackLines = [];
+    if (nameChanged) {
+      diff.push(`• **Name:** ${oldBox.name} ➡️ ${name}`);
+      feedbackLines.push(`• **Name:** **${name}**`);
+    }
+    if (closedChanged) {
+      diff.push(`• **Image (Closed):** ${oldBox.image_url || 'None'} ➡️ ${imageUrl || 'None'}`);
+      feedbackLines.push('• **Closed Image:** Updated');
+    }
+    if (openedChanged) {
+      diff.push(`• **Image (Opened):** ${oldBox.opened_image_url || 'None'} ➡️ ${openedImageUrl || 'None'}`);
+      feedbackLines.push('• **Opened Image:** Updated');
+    }
 
     sendLog(
       interaction.guild,
       'shop',
       'blue',
       `✏️ ${singularName} Customized`,
-      `Admin **<@${interaction.user.id}>** customized ${singularName.toLowerCase()} **${name}**:\n${diff.length > 0 ? diff.join('\n') : '• Details saved'}`
+      `Admin **<@${interaction.user.id}>** customized ${toInlineLabel(singularName)} **${name}**:\n${diff.join('\n')}`
     );
 
     await showLootBoxEditorPanel(interaction, boxId);
+    await interaction.followUp({
+      embeds: [buildAppearanceFeedbackEmbed({ status: 'success', lines: feedbackLines })],
+      flags: MessageFlags.Ephemeral
+    });
   } catch (error) {
     await handleInteractionError(interaction, error, 'item rename submit');
   }
@@ -7855,8 +8061,8 @@ export async function showLootBoxDeleteConfirm(interaction, boxId) {
       .setColor('#E74C3C')
       .setTitle(`Delete ${singularName}: ${box.name}`)
       .setDescription(
-        `⚠️ **Warning**: Deleting this ${singularName.toLowerCase()} will:\n` +
-        `• Remove this ${singularName.toLowerCase()} from the shop\n` +
+        `⚠️ **Warning**: Deleting this ${toInlineLabel(singularName)} will:\n` +
+        `• Remove this ${toInlineLabel(singularName)} from the shop\n` +
         `• **Instantly purge all unopened copies** from all users' inventories\n\n` +
         `Are you sure you want to proceed?`
       );
@@ -7898,7 +8104,7 @@ export async function handleLootBoxDeleteConfirm(interaction, boxId) {
       'shop',
       'red',
       `🗑️ ${singularName} Deleted`,
-      `Admin **<@${interaction.user.id}>** deleted ${singularName.toLowerCase()} **${boxName}** and purged all unopened copies from player inventories.`
+      `Admin **<@${interaction.user.id}>** deleted ${toInlineLabel(singularName)} **${boxName}** and purged all unopened copies from player inventories.`
     );
 
     await handleLootBoxesPage(interaction);

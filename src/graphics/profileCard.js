@@ -2,7 +2,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { performance } from 'node:perf_hooks';
 import { logger, sysWarn, sysLog } from '../utils/logger.js';
 import crypto from 'node:crypto';
-import { COIN_NAME } from '../shared.js';
+import { COIN_NAME, pluralizeCurrencyName } from '../shared.js';
 import {
   fontStack,
   roundRect,
@@ -307,7 +307,7 @@ export async function generateProfileCard(profileData) {
   // 5. Statistics Row (Above the progress bar)
   // Reordered per user instruction: Level, Rank, Streak, Quests, Coins, Items (Coins then Items are last 2)
   // XP removed from this row to eliminate repetition with the progress bar underneath
-  const coinLabel = coinName || (guildId ? COIN_NAME.forGuild(guildId) : 'Coins');
+  const coinLabel = pluralizeCurrencyName(coinName || (guildId ? COIN_NAME.forGuild(guildId) : 'Coins'));
   const stats = [
     { label: 'Level', value: String(currentLevel), color: '#FFFFFF' },
     { label: 'Rank', value: `#${rank}`, color: rank === 1 ? '#FFD700' : '#00E5FF' },

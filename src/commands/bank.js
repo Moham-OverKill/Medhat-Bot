@@ -17,7 +17,7 @@ import { handleInteractionError, diagnoseChannelPermissions, createErrorEmbed } 
 import { claimDaily } from '../economy/service.js';
 import { isMemberBooster } from './colors.js';
 import { hasClaimedToday, isStreakValid, getNextCairoMidnight, getCairoDateString } from '../utils/time.js';
-import { getUserDisplayName, getUserLogName, COIN_EMOJI, DEFAULT_COIN_EMOJI, sanitizeError, sortItemsByRarity, sortInventoryItems, formatInventoryItemLine, RARITY_EMOJIS, RARITY_DISPLAY, getItemRarityEmoji, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, safeDeferUpdate, safeDeferReply, getCurrencyName, formatCurrencyUnit, getItemEmbedColor } from '../shared.js';
+import { getUserDisplayName, getUserLogName, COIN_EMOJI, DEFAULT_COIN_EMOJI, sanitizeError, sortItemsByRarity, sortInventoryItems, formatInventoryItemLine, RARITY_EMOJIS, RARITY_DISPLAY, getItemRarityEmoji, parseSelectEmoji, safeSetButtonEmoji, resolveComponentEmoji, safeDeferUpdate, safeDeferReply, getCurrencyName, formatCurrencyUnit, toInlineLabel, getItemEmbedColor } from '../shared.js';
 import { buildPaginatedSelectMenu } from '../utils/paginator.js';
 import { verifyAndHealMessageImages } from '../utils/image-healer.js';
 import { sanitizeEmbed, cleanImageUrl } from '../utils/embed-sanitizer.js';
@@ -374,7 +374,7 @@ export async function handleShopCategorySelect(interaction) {
         label: (i.name && i.name.trim().length > 0) ? i.name.slice(0, 100) : `Unnamed Item #${i.id}`,
         value: i.id.toString(),
         emoji: getItemRarityEmoji(i),
-        description: Number(i.price) === 0 ? 'FREE' : `${Number(i.price).toLocaleString()} ${formatCurrencyUnit(Number(i.price), coinName).toLowerCase()}`
+        description: Number(i.price) === 0 ? 'FREE' : `${Number(i.price).toLocaleString()} ${toInlineLabel(formatCurrencyUnit(Number(i.price), coinName))}`
       })));
 
     const backRow = new ActionRowBuilder().addComponents(
@@ -861,7 +861,7 @@ export async function handleShopBuyButton(interaction) {
           if (equippedName) {
             const equipEmbed = new EmbedBuilder()
               .setColor('#E74C3C')
-              .setDescription(`❌ You don't have enough ${coinName.toLowerCase()} to purchase another, but your existing copy of **${equippedName}** was equipped!`);
+              .setDescription(`❌ You don't have enough ${toInlineLabel(coinName)} to purchase another, but your existing copy of **${equippedName}** was equipped!`);
             return interaction.editReply({
               embeds: [equipEmbed],
               components: []
@@ -1926,7 +1926,7 @@ export async function handleInventoryItemSelect(interaction) {
 
       const config = await getGuildConfig(interaction.guildId);
       const serverCoinEmoji = config?.coin_emoji || COIN_EMOJI || '🪙';
-      const coinName = config?.coin_name || await getCurrencyName(interaction.guildId);
+      const coinName = await getCurrencyName(interaction.guildId);
       const lootBoxEmoji = await getLootBoxCategoryEmoji(interaction.guildId);
       const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
       const singularName = singularizeCategoryName(lootBoxCatName);
@@ -2318,7 +2318,7 @@ export async function handleInventoryAction(interaction) {
 
       const config = await getGuildConfig(interaction.guildId);
       const serverCoinEmoji = config?.coin_emoji || DEFAULT_COIN_EMOJI || '🪙';
-      const coinName = config?.coin_name || await getCurrencyName(interaction.guildId);
+      const coinName = await getCurrencyName(interaction.guildId);
 
       if (totalCoins > 0) {
         prizeLines.push(`• ${serverCoinEmoji} **${totalCoins.toLocaleString()} ${formatCurrencyUnit(totalCoins, coinName)}**`);

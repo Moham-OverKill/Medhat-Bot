@@ -1,6 +1,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { performance } from 'node:perf_hooks';
 import { logger, sysWarn, sysLog } from '../utils/logger.js';
+import { formatCurrencyUnit } from '../shared.js';
 import {
   fontStack,
   boldFontStack,
@@ -126,7 +127,7 @@ function formatLeaderboardValue(item, theme, currencyName = null) {
   const raw = Number(item[theme.valueKey]) || 0;
   const compact = formatCompactNumber(raw);
   if (theme.isCoin) {
-    const label = currencyName ? ` ${currencyName}` : '';
+    const label = currencyName ? ` ${formatCurrencyUnit(raw, currencyName)}` : '';
     return `${compact}${label}`;
   }
   if (theme.unitLabel) {
