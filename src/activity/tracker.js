@@ -403,9 +403,10 @@ export async function getTopActiveUsers(guildId, limit = 1, guildObj = null) {
   await flushMessageBatch().catch(() => {});
   const pool = getPool();
   const users = [];
+  const hasMemberCache = Boolean(guildObj && guildObj.members && guildObj.members.cache);
 
   try {
-    const fetchLimit = guildObj ? Math.max(limit * 3, 20) : limit;
+    const fetchLimit = hasMemberCache ? Math.max(limit * 3, 20) : limit;
     const result = await pool.query(
       `SELECT 
          user_id, 
@@ -422,7 +423,7 @@ export async function getTopActiveUsers(guildId, limit = 1, guildObj = null) {
       [guildId, fetchLimit]
     );
 
-    if (guildObj && result.rows.length > 0) {
+    if (hasMemberCache && result.rows.length > 0) {
       // Warm up member cache targeted only for candidate top active users
       // Skip members already in cache or confirmed departed within TTL
       const now = Date.now();
@@ -447,7 +448,7 @@ export async function getTopActiveUsers(guildId, limit = 1, guildObj = null) {
     for (const row of result.rows) {
       if (users.length >= limit) break;
 
-      if (guildObj) {
+      if (hasMemberCache) {
         // Fast in-memory lookup from warm cache
         const member = guildObj.members.cache.get(row.user_id);
         if (!member) {

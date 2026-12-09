@@ -776,19 +776,24 @@ export async function formatPrerequisiteError(prereqs, guildId) {
  */
 export async function scrubPrerequisiteFromGuild(guildId, itemId) {
   try {
-    const itemIntId = typeof itemId === 'string' ? parseInt(itemId) : itemId;
-    
-    // SQL: Use jsonb_agg to rebuild the array without the specified ID
-    // This works reliably for JSONB arrays of numbers
+    const itemIntId = typeof itemId === 'string' ? parseInt(itemId, 10) : itemId;
+    if (!Number.isInteger(itemIntId)) return 0;
+
+    // Compare as JSONB directly so non-numeric string entries (e.g. REQUIRE_BOOSTER) are preserved safely
     const res = await query(
       `UPDATE shop_items 
        SET required_items = (
          SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
          FROM jsonb_array_elements(required_items) elem
-         WHERE (elem::text)::int != $1
+         WHERE elem != to_jsonb($1::int)
+           AND elem != to_jsonb(($1::int)::text)
        )
        WHERE guild_id = $2 
-       AND required_items @> $1::text::jsonb`,
+         AND jsonb_typeof(required_items) = 'array'
+         AND (
+           required_items @> jsonb_build_array($1::int)
+           OR required_items @> jsonb_build_array(($1::int)::text)
+         )`,
       [itemIntId, guildId]
     );
 

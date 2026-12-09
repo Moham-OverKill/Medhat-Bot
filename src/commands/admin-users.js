@@ -1479,7 +1479,7 @@ export async function handleAdminGiveSelect(interaction) {
         let itemName = 'Item';
         if (isChest) {
             const boxRes = await pool.query('SELECT name FROM loot_boxes WHERE id = $1', [itemId]);
-            const lootBoxCatName = await getLootBoxCategoryName(guildId);
+            const lootBoxCatName = await getLootBoxCategoryName(interaction.guildId);
             const singularName = singularizeCategoryName(lootBoxCatName);
             itemName = boxRes.rows[0]?.name || singularName;
         } else {

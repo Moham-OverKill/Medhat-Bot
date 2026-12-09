@@ -830,7 +830,7 @@ export async function awardMvp(client, guildId, options = {}) {
 
   try {
     // ========== STEP 2: SELECT WINNERS (SQL-BASED) ==========
-    const winners = await getTopActiveUsers(guildId, configuredWinnerCount, guild.name);
+    const winners = await getTopActiveUsers(guildId, configuredWinnerCount, guild);
 
     if (winners.length > 0) {
       sysLog('MVP Candidates Found', { guild: guildId, detail: `Candidates: ${winners.length}` });

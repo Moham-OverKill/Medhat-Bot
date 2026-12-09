@@ -1124,7 +1124,6 @@ export async function openCreatePackModal(interaction) {
 
   const nameInput = new TextInputBuilder()
     .setCustomId('item_name')
-    .setLabel('Pack Name')
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('Cool Bundle!')
     .setRequired(true);
